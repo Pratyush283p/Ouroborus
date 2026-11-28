@@ -521,17 +521,36 @@ Scope {
     IpcHandler {
         function toggle(): void {
             NotchIsland.toggleVoice();
+            CompanionState.toggle();
         }
 
         function listen(): void {
             NotchIsland.startVoice();
+            CompanionState.open();
         }
 
         function stop(): void {
             NotchIsland.stopVoice();
+            CompanionState.close();
         }
 
         target: "hitodama"
+    }
+
+    IpcHandler {
+        function toggle(): void {
+            CompanionState.toggle();
+        }
+
+        function open(): void {
+            CompanionState.open();
+        }
+
+        function close(): void {
+            CompanionState.close();
+        }
+
+        target: "companion"
     }
 
     IpcHandler {

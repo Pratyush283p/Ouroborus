@@ -1,5 +1,3 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -12,10 +10,6 @@ import qs.services
 import qs.utils
 import qs.modules.nexus.common
 
-/**
- * CompanionSettings.qml - Nexus Settings Page for Ouroborus Companion (Project Ava).
- * Kept modular in scripts/companion/ ready to be wired into Nexus when desired.
- */
 PageBase {
     id: root
 
@@ -32,7 +26,7 @@ PageBase {
     property int formalityLevel: 80
     property string companionName: "Ava"
 
-    function loadConfig(): void {
+    function loadConfig() {
         Quickshell.execDetached([
             "python3",
             "-c",
@@ -52,7 +46,7 @@ PageBase {
         });
     }
 
-    function saveConfig(): void {
+    function saveConfig() {
         const payload = JSON.stringify({
             enabled: root.companionEnabled,
             visualMode: root.visualMode,

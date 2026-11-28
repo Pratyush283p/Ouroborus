@@ -59,7 +59,8 @@ Core Commands:
 
 Shell & Control:
   nexus [page]       Open Nexus control center directly to a page
-                     (pages: updates, wallandstyle, appearance, antigravity, plugins, network, bluetooth)
+                     (pages: updates, wallandstyle, appearance, companion, antigravity, plugins, network, bluetooth)
+  companion [cmd]    Manage Ava AI companion (chat, toggle, view, orb, avatar, status, start, stop)
   wallpaper [file]   Set wallpaper or randomize (-r)
   update             Check and install shell updates from GitHub
   doctor             Audit required packages and system dependencies
@@ -222,6 +223,20 @@ cmd_doctor() {
     fi
 }
 
+cmd_companion() {
+    local comp_cli="$SHELL_DIR/scripts/companion/companion_cli.sh"
+    if [[ "${1:-}" == "toggle" ]]; then
+        qs ipc hitodama toggle 2>/dev/null || qs ipc companion toggle
+        return 0
+    fi
+    if [[ -x "$comp_cli" ]]; then
+        exec "$comp_cli" "$@"
+    else
+        echo -e "${RED}[✗] Companion CLI not found at $comp_cli${RESET}"
+        return 1
+    fi
+}
+
 cmd_version() {
     print_banner
     echo "Version:    $VERSION"
@@ -249,6 +264,9 @@ case "$ACTION" in
         ;;
     nexus|settings)
         cmd_nexus "$@"
+        ;;
+    companion|ava|hitodama)
+        cmd_companion "$@"
         ;;
     wallpaper|wall)
         cmd_wallpaper "$@"
