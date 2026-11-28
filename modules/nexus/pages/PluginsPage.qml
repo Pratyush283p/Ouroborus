@@ -1,0 +1,710 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Caelestia.Config
+import Caelestia.I18n
+import qs.components
+import qs.components.controls
+import qs.services
+import qs.utils
+import qs.modules.nexus.common
+
+// NOTE(fork): one entry so far - the scheduling rule that stops ananicy running the shell as a
+// background daemon. See services/Scheduling.qml for what it reads and what it runs.
+PageBase {
+    id: root
+
+    property string authMode: "ask_everytime"
+
+    function setAuthMode(mode: string): void {
+        authMode = mode;
+        Quickshell.execDetached([
+            "python3",
+            "-c",
+            "import json, sys; p, m, u = sys.argv[1:4]\nwith open(p, 'w') as f: json.dump({'auth_mode': m, 'saved_user': u}, f)",
+            `${Paths.config}/antigravity-auth.json`,
+            mode,
+            Quickshell.env("USER") || "user"
+        ]);
+    }
+
+    // Only worth showing once the check has actually run
+    readonly property bool conflictVisible: Scheduling.checked && Scheduling.conflict !== ""
+
+    // Running fast already, but not because of this rule - something else set it, so it will not
+    // survive a restart. Worth saying, rather than calling the shell a background daemon when the
+    // priority plainly says otherwise
+    readonly property bool fastButUnruled: Scheduling.available && !Scheduling.ruleInstalled && Scheduling.nice <= Scheduling.targetNice
+
+    readonly property string headline: {
+        if (!Scheduling.checked)
+            return Tr.tr("Checking…");
+        if (!Scheduling.available)
+            return Tr.tr("Nothing to fix here");
+        if (Scheduling.pendingRestart)
+            return Tr.tr("Applied, waiting on a restart");
+        if (Scheduling.applied)
+            return Tr.tr("Applied");
+        if (root.fastButUnruled)
+            return Tr.tr("Set by something else");
+        return Tr.tr("Not applied");
+    }
+
+    readonly property string explanation: {
+        if (!Scheduling.checked)
+            return Tr.tr("Reading the scheduling rules.");
+        if (!Scheduling.available)
+            return Tr.tr("ananicy is not installed, so nothing is renicing the shell. The shell runs at the priority it was started with.");
+        if (Scheduling.pendingRestart)
+            return Tr.tr("The rule is in place, but ananicy never revisits a process it has already classified. The shell picks it up the next time it starts, or straight away if you apply it again.");
+        if (Scheduling.applied)
+            return Tr.tr("The shell is scheduled as a desktop shell rather than a background daemon.");
+        if (root.fastButUnruled)
+            // TRANSLATORS: %1 = a nice value, e.g. -6
+            return Tr.tr("The shell is already running at nice %1, but no rule of ours is in place, so it will go back to whatever ananicy says the next time it starts.").arg(Scheduling.nice);
+        return Tr.tr("The shell is being scheduled as a background daemon, so it loses the CPU to ordinary applications and drops frames while scrolling.");
+    }
+
+    readonly property string statusIcon: {
+        if (!Scheduling.checked)
+            return "sync";
+        if (!Scheduling.available)
+            return "info";
+        if (Scheduling.pendingRestart)
+            return "restart_alt";
+        if (Scheduling.applied)
+            return "check_circle";
+        if (root.fastButUnruled)
+            return "help";
+        return "speed";
+    }
+
+    readonly property color statusColour: {
+        if (!Scheduling.checked || !Scheduling.available)
+            return Colours.palette.m3onSurfaceVariant;
+        if (Scheduling.applied)
+            return Colours.palette.m3tertiary;
+        if (Scheduling.pendingRestart || root.fastButUnruled)
+            return Colours.palette.m3primary;
+        return Colours.palette.m3error;
+    }
+
+    title: Tr.tr("Plugins")
+
+    Component.onCompleted: Scheduling.refresh()
+
+    ColumnLayout {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        width: root.cappedWidth
+        spacing: Tokens.spacing.extraSmall / 2
+
+        FileView {
+            id: authConfigView
+            path: `${Paths.config}/antigravity-auth.json`
+            watchChanges: true
+            onLoaded: {
+                try {
+                    let data = JSON.parse(text());
+                    if (data && data.auth_mode)
+                        root.authMode = data.auth_mode;
+                } catch(e) {}
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.spacing.extraSmall / 2
+
+            SectionHeader {
+                first: true
+                text: Tr.tr("Antigravity AI Plugin Engine")
+            }
+
+        ConnectedRect {
+            first: true
+            Layout.fillWidth: true
+            implicitHeight: aiStatusRow.implicitHeight + Tokens.padding.large * 2
+
+            RowLayout {
+                id: aiStatusRow
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.large
+                spacing: Tokens.spacing.large
+
+                MaterialIcon {
+                    text: "psychology"
+                    color: Colours.palette.m3primary
+                    fontStyle: Tokens.font.icon.extraLarge
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Antigravity Autonomous Plugin Core")
+                        color: Colours.palette.m3primary
+                        font: Tokens.font.title.small
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: Tr.tr("Seamless AI-powered plugin installer and generator. Enter any desired capability or pick from curated extensions.")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.medium
+                    }
+                }
+            }
+        }
+
+        // Custom plugin prompt bar
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: promptRow.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: promptRow
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                TextInput {
+                    id: customPluginInput
+
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    font: Tokens.font.body.medium
+                    color: Colours.palette.m3onSurface
+                    clip: true
+
+                    Text {
+                        anchors.fill: parent
+                        visible: !customPluginInput.text && !customPluginInput.activeFocus
+                        text: Tr.tr("Type any plugin to install or generate (e.g. Spotify lyrics, Pomodoro timer)...")
+                        color: Colours.palette.m3outline
+                        font: customPluginInput.font
+                        elide: Text.ElideRight
+                    }
+
+                    onAccepted: {
+                        if (text.trim().length > 0) {
+                            Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), text.trim(), "install"]);
+                            text = "";
+                        }
+                    }
+                }
+
+                TextButton {
+                    text: Tr.tr("Install with Antigravity")
+                    type: TextButton.Filled
+                    onClicked: {
+                        let val = customPluginInput.text.trim();
+                        if (val.length === 0)
+                            val = "custom_feature";
+                        Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), val, "install"]);
+                        customPluginInput.text = "";
+                    }
+                }
+            }
+        }
+
+        // Curated Plugins List
+        SectionHeader {
+            text: Tr.tr("Curated Seamless Plugins")
+        }
+
+        ConnectedRect {
+            first: true
+            Layout.fillWidth: true
+            implicitHeight: p1Row.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: p1Row
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "timer"
+                    color: Colours.palette.m3secondary
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Pomodoro Focus Engine")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Interactive interval timers with Dynamic Island Notch alerts and break notifications")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                RowLayout {
+                    spacing: Tokens.spacing.small
+
+                    IconButton {
+                        icon: "terminal"
+                        type: IconButton.Tonal
+                        isRound: true
+                        font: Tokens.font.icon.small
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), "pomodoro", "customize"])
+                    }
+
+                    TextButton {
+                        text: Tr.tr("Install")
+                        type: TextButton.Tonal
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-plugin.sh"), "install", "pomodoro"])
+                    }
+                }
+            }
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: p2Row.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: p2Row
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "lyrics"
+                    color: Colours.palette.m3primary
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Synced Lyrics Karaoke Streamer")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Floating synchronized karaoke lyrics matched to active MPRIS music player")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                RowLayout {
+                    spacing: Tokens.spacing.small
+
+                    IconButton {
+                        icon: "terminal"
+                        type: IconButton.Tonal
+                        isRound: true
+                        font: Tokens.font.icon.small
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), "lyrics", "customize"])
+                    }
+
+                    TextButton {
+                        text: Tr.tr("Install")
+                        type: TextButton.Tonal
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-plugin.sh"), "install", "lyrics"])
+                    }
+                }
+            }
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: p3Row.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: p3Row
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "movie"
+                    color: Colours.palette.m3tertiary
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Moewall & Wallhaven Live Wallpaper Feeder")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Fetches high-resolution anime and live wallpapers straight into your 3D carousel")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                RowLayout {
+                    spacing: Tokens.spacing.small
+
+                    IconButton {
+                        icon: "terminal"
+                        type: IconButton.Tonal
+                        isRound: true
+                        font: Tokens.font.icon.small
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), "moewall", "customize"])
+                    }
+
+                    TextButton {
+                        text: Tr.tr("Install")
+                        type: TextButton.Tonal
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-plugin.sh"), "install", "moewall"])
+                    }
+                }
+            }
+        }
+
+        ConnectedRect {
+            last: true
+            Layout.fillWidth: true
+            implicitHeight: p4Row.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: p4Row
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "speed"
+                    color: Colours.palette.m3error
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("System Memory Optimizer & Cache Trim")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Background automated compaction and clean memory reclamation")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                RowLayout {
+                    spacing: Tokens.spacing.small
+
+                    IconButton {
+                        icon: "terminal"
+                        type: IconButton.Tonal
+                        isRound: true
+                        font: Tokens.font.icon.small
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), "cleaner", "customize"])
+                    }
+
+                    TextButton {
+                        text: Tr.tr("Install")
+                        type: TextButton.Tonal
+                        onClicked: Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-plugin.sh"), "install", "cleaner"])
+                    }
+                }
+            }
+        }
+
+        // Sudo / Admin Password Preference for Antigravity
+        SectionHeader {
+            text: Tr.tr("Antigravity Sudo & Admin Password Memory")
+        }
+
+        ConnectedRect {
+            first: true
+            Layout.fillWidth: true
+            implicitHeight: authRow1.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: authRow1
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "lock_clock"
+                    color: Colours.palette.m3primary
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Ask Password Every Time (Secure)")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Always prompt interactively in the terminal whenever elevated sudo commands run")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                StyledSwitch {
+                    checked: root.authMode === "ask_everytime"
+                    onToggled: root.setAuthMode("ask_everytime")
+                }
+            }
+        }
+
+        ConnectedRect {
+            last: true
+            Layout.fillWidth: true
+            implicitHeight: authRow2.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: authRow2
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.medium
+
+                MaterialIcon {
+                    text: "key"
+                    color: Colours.palette.m3tertiary
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        text: Tr.tr("Auto-Use Admin Password (Seamless)")
+                        font: Tokens.font.body.small
+                    }
+
+                    StyledText {
+                        text: Tr.tr("Automatically authorize administrative operations without asking every single prompt")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.small
+                    }
+                }
+
+                StyledSwitch {
+                    checked: root.authMode === "auto_use"
+                    onToggled: root.setAuthMode("auto_use")
+                }
+            }
+        }
+
+        SectionHeader {
+            text: Tr.tr("Background daemon fix")
+        }
+
+        // Status
+        ConnectedRect {
+            Layout.fillWidth: true
+            first: true
+            implicitHeight: statusRow.implicitHeight + Tokens.padding.large * 2
+
+            RowLayout {
+                id: statusRow
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.large
+                spacing: Tokens.spacing.large
+
+                MaterialIcon {
+                    text: root.statusIcon
+                    color: root.statusColour
+                    fontStyle: Tokens.font.icon.extraLarge
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: root.headline
+                        color: root.statusColour
+                        font: Tokens.font.title.small
+                        elide: Text.ElideRight
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.explanation
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.label.medium
+                    }
+                }
+            }
+        }
+
+        InfoRow {
+            label: Tr.tr("Shell priority")
+            subtext: Tr.tr("What the running shell is scheduled at now")
+            // TRANSLATORS: %1 = a nice value, e.g. -6
+            value: Scheduling.checked ? Tr.tr("nice %1").arg(Scheduling.nice) : "…"
+        }
+
+        InfoRow {
+            label: Tr.tr("Rule file")
+            subtext: "/etc/ananicy.d/99-caelestia.rules"
+            value: Scheduling.ruleInstalled ? Tr.tr("Installed") : Tr.tr("Not installed")
+        }
+
+        InfoRow {
+            last: !root.conflictVisible
+            label: Tr.tr("Scheduler")
+            subtext: Tr.tr("The daemon that applies the rule")
+            value: Scheduling.available ? (Scheduling.serviceActive ? Scheduling.service : Tr.tr("%1 (stopped)").arg(Scheduling.service)) : Tr.tr("None")
+        }
+
+        // Another rule naming "qs" would fight ours, and ananicy does not define which wins
+        InfoRow {
+            last: true
+            visible: root.conflictVisible
+            label: Tr.tr("Conflicting rule")
+            subtext: Scheduling.conflict
+            value: Tr.tr("May win")
+            icon: "warning"
+            iconColour: Colours.palette.m3error
+        }
+
+        // Actions
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: Tokens.spacing.medium
+            spacing: Tokens.spacing.small
+
+            TextButton {
+                text: Scheduling.pendingRestart ? Tr.tr("Apply again") : Tr.tr("Apply the fix")
+                type: TextButton.Filled
+                disabled: Scheduling.busy || !Scheduling.available || Scheduling.applied
+                onClicked: Scheduling.apply()
+            }
+
+            TextButton {
+                text: Tr.tr("Remove")
+                type: TextButton.Tonal
+                disabled: Scheduling.busy || !Scheduling.ruleInstalled
+                onClicked: Scheduling.remove()
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            StyledText {
+                visible: Scheduling.busy
+                text: Tr.tr("Working…")
+                color: Colours.palette.m3outline
+                font: Tokens.font.label.medium
+            }
+        }
+
+        // Error
+        ConnectedRect {
+            Layout.fillWidth: true
+            Layout.topMargin: Tokens.spacing.small
+            first: true
+            last: true
+            visible: Scheduling.errorText !== ""
+            implicitHeight: visible ? errorText.implicitHeight + Tokens.padding.large * 2 : 0
+            color: Colours.palette.m3errorContainer
+
+            StyledText {
+                id: errorText
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.large
+
+                wrapMode: Text.Wrap
+                text: Scheduling.errorText
+                color: Colours.palette.m3onErrorContainer
+                font: Tokens.font.label.medium
+            }
+        }
+
+        SectionHeader {
+            text: Tr.tr("What it changes")
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            first: true
+            last: true
+            implicitHeight: aboutColumn.implicitHeight + Tokens.padding.large * 2
+
+            ColumnLayout {
+                id: aboutColumn
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.large
+
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: Tr.tr("The stock ananicy rulesets classify the quickshell binary as a background service and give it nice 10. That is a fair call where quickshell only draws a bar. Here it is the whole desktop shell, so it loses wakeup latency to every ordinary application and misses frames while scrolling or opening a panel.")
+                    color: Colours.palette.m3onSurfaceVariant
+                    font: Tokens.font.label.medium
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    // TRANSLATORS: %1 = a nice value, e.g. -6
+                    text: Tr.tr("This writes a rule that asks for nice %1 instead, the same as plasmashell gets in those rulesets, and renices the running shell so the change lands without a restart.").arg(Scheduling.targetNice)
+                    color: Colours.palette.m3onSurfaceVariant
+                    font: Tokens.font.label.medium
+                }
+            }
+        }
+        }
+    }
+}

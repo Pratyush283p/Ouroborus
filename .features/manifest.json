@@ -1,0 +1,92 @@
+{
+  "name": "Caelestia",
+  "brand_slug": "caelestia",
+  "version": "1.0.0",
+  "description": "Next-generation Wayland desktop shell with modular enhancements and hardware-accelerated live wallpapers",
+  "modular_system_version": "1.0.0",
+  "canonical_path": "/home/pratyush283p/.local/share/caelestia-shell",
+  "launchers": [
+    "/home/pratyush283p/.local/bin/caelestia-shell",
+    "/home/pratyush283p/.local/bin/rebrand-shell"
+  ],
+  "update_streams": {
+    "system": {
+      "name": "System Packages (CachyOS / Arch)",
+      "managed_by": "pacman / cachyos-update-manager",
+      "description": "Linux kernel, Mesa/NVIDIA drivers, Wayland, and Qt 6 libraries"
+    },
+    "core_upstream": {
+      "name": "Base Shell Upstream",
+      "repository": "caelestia-dots/caelestia",
+      "tracked_branch": "main",
+      "path": "features/core",
+      "description": "Base desktop foundation (bar, dashboard, launcher, lock, nexus, notifications, session)"
+    },
+    "custom_enhancements": {
+      "name": "Modular Enhancements",
+      "tracked_branch": "main",
+      "path": "features/enhancements",
+      "description": "Dynamic Island HUD, popout scratchpad, todo manager, AI assistant, screenshot snip tool"
+    },
+    "user_extensions": {
+      "name": "User & Community Extensions",
+      "path": "features/extensions",
+      "description": "User created plugins, external shell modules, scripts, and theme overrides"
+    }
+  },
+  "categories": {
+    "core": {
+      "title": "Base Desktop Shell",
+      "description": "Primary desktop environment foundation",
+      "components": [
+        "bar",
+        "dashboard",
+        "drawers",
+        "launcher",
+        "lock",
+        "nexus",
+        "notifications",
+        "session",
+        "sidebar",
+        "utilities",
+        "background"
+      ]
+    },
+    "enhancements": {
+      "title": "Modular Enhancements",
+      "description": "Advanced widgets and system optimizations",
+      "components": [
+        { "id": "notch", "module": "modules/notch", "service": "services/NotchIsland.qml", "description": "Dynamic Notch Island HUD" },
+        { "id": "notepad", "module": "modules/notepadpopout", "service": "services/Notepad.qml", "description": "Floating scratchpad popout" },
+        { "id": "todo", "module": "modules/todopopout", "service": "services/Milestones.qml", "description": "Milestone & task manager" },
+        { "id": "aichat", "module": "modules/aichatpopout", "service": "services/AIAssistant.qml", "description": "AI Assistant chat drawer" },
+        { "id": "areapicker", "module": "modules/areapicker", "description": "Screen region capture & snip tool" },
+        { "id": "bottomtext", "module": "modules/bottomtext", "description": "Minimal desktop text overlay" },
+        { "id": "windowinfo", "module": "modules/windowinfo", "description": "Active window title & class badge" },
+        { "id": "scheduling", "path": "scheduling", "service": "services/Scheduling.qml", "description": "High-priority nice -6 scheduler" }
+      ]
+    },
+    "wallpaper": {
+      "title": "Live Wallpaper Engine",
+      "description": "Hardware-accelerated live video wallpaper engine with automatic pause/resume, battery limit, dynamic blur, and shape transitions",
+      "components": [
+        { "id": "renderer", "file": "modules/background/Wallpaper.qml" },
+        { "id": "service", "file": "services/Wallpapers.qml" },
+        { "id": "settings", "file": "modules/nexus/pages/WallpaperSettings.qml" }
+      ]
+    },
+    "selector": {
+      "title": "3D Wallpaper Selector",
+      "description": "Independent 3D coverflow wallpaper gallery and visual browser",
+      "components": [
+        { "id": "app", "path": "CustomWallpaper" },
+        { "id": "launcher", "file": "launch-selector.sh" }
+      ]
+    },
+    "extensions": {
+      "title": "Pluggable Shell Extensions",
+      "description": "Slot for importing modules, widgets, and themes from other desktop shells in the future",
+      "components": []
+    }
+  }
+}

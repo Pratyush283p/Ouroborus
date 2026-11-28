@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ouroborus Shell | The Next-Gen Desktop Shell for Hyprland</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+
+    <style>
+        :root {
+            --bg-primary: #0a0c10;
+            --bg-secondary: #12151c;
+            --bg-glass: rgba(22, 27, 36, 0.7);
+            --border-glass: rgba(255, 255, 255, 0.08);
+            --accent-cyan: #00f2fe;
+            --accent-purple: #9d4edd;
+            --accent-green: #00e676;
+            --text-primary: #f0f4f8;
+            --text-muted: #8b9bb4;
+            --card-radius: 20px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+            line-height: 1.6;
+        }
+
+        /* Ambient Glows */
+        .glow-sphere {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(120px);
+            z-index: -1;
+            pointer-events: none;
+            opacity: 0.25;
+        }
+        .glow-1 {
+            width: 500px;
+            height: 500px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            top: -100px;
+            left: 20%;
+        }
+        .glow-2 {
+            width: 450px;
+            height: 450px;
+            background: linear-gradient(135deg, var(--accent-green), var(--accent-cyan));
+            bottom: 10%;
+            right: 15%;
+        }
+
+        /* Navigation */
+        nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 24px 8%;
+            backdrop-filter: blur(20px);
+            background: rgba(10, 12, 16, 0.6);
+            border-bottom: 1px solid var(--border-glass);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #fff;
+            text-decoration: none;
+            letter-spacing: -0.5px;
+        }
+        .logo-icon {
+            color: var(--accent-cyan);
+            font-size: 28px;
+        }
+        .nav-links {
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+        .nav-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-size: 0.95rem;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+        .nav-links a:hover {
+            color: #fff;
+        }
+        .btn-gh {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border-glass);
+            padding: 8px 18px;
+            border-radius: 99px;
+            color: #fff;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .btn-gh:hover {
+            background: rgba(255, 255, 255, 0.15);
+            transform: translateY(-2px);
+        }
+
+        /* Hero */
+        .hero {
+            padding: 100px 8% 60px;
+            text-align: center;
+            max-width: 1100px;
+            margin: 0 auto;
+        }
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 16px;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            border-radius: 99px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            margin-bottom: 24px;
+        }
+        .hero h1 {
+            font-size: clamp(2.8rem, 6vw, 4.6rem);
+            font-weight: 800;
+            line-height: 1.1;
+            letter-spacing: -1.5px;
+            margin-bottom: 24px;
+            background: linear-gradient(135deg, #ffffff 40%, #8b9bb4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .hero p {
+            font-size: clamp(1.1rem, 2vw, 1.35rem);
+            color: var(--text-muted);
+            max-width: 760px;
+            margin: 0 auto 40px;
+            font-weight: 400;
+        }
+
+        /* Copy Command Box */
+        .install-box {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-glass);
+            border-radius: 16px;
+            padding: 14px 20px;
+            display: inline-flex;
+            align-items: center;
+            gap: 16px;
+            max-width: 100%;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            cursor: pointer;
+            transition: border-color 0.2s, transform 0.2s;
+            position: relative;
+        }
+        .install-box:hover {
+            border-color: var(--accent-cyan);
+            transform: translateY(-2px);
+        }
+        .install-box code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.95rem;
+            color: #d1d9e6;
+            white-space: nowrap;
+            overflow-x: auto;
+        }
+        .copy-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            transition: color 0.2s;
+        }
+        .install-box:hover .copy-btn {
+            color: var(--accent-cyan);
+        }
+        .copied-toast {
+            position: absolute;
+            top: -42px;
+            right: 20px;
+            background: var(--accent-cyan);
+            color: #000;
+            font-weight: 700;
+            font-size: 0.75rem;
+            padding: 5px 12px;
+            border-radius: 6px;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: all 0.2s;
+            pointer-events: none;
+        }
+        .copied-toast.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Features Section */
+        .section-wrap {
+            padding: 90px 8%;
+            max-width: 1300px;
+            margin: 0 auto;
+        }
+        .section-header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+        .section-header h2 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            letter-spacing: -1px;
+            margin-bottom: 12px;
+        }
+        .section-header p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 28px;
+        }
+        .feature-card {
+            background: var(--bg-glass);
+            border: 1px solid var(--border-glass);
+            backdrop-filter: blur(16px);
+            border-radius: var(--card-radius);
+            padding: 36px 30px;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .feature-card:hover {
+            border-color: rgba(0, 242, 254, 0.3);
+            transform: translateY(-6px);
+            box-shadow: 0 20px 40px rgba(0, 242, 254, 0.08);
+        }
+        .card-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 22px;
+            color: var(--accent-cyan);
+        }
+        .card-icon.purple { color: var(--accent-purple); }
+        .card-icon.green { color: var(--accent-green); }
+        .feature-card h3 {
+            font-size: 1.35rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+        .feature-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        /* CLI Terminal Preview */
+        .terminal-wrap {
+            background: #0d1017;
+            border: 1px solid var(--border-glass);
+            border-radius: 18px;
+            max-width: 900px;
+            margin: 40px auto;
+            overflow: hidden;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+        }
+        .terminal-topbar {
+            background: #161b24;
+            padding: 12px 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid var(--border-glass);
+        }
+        .terminal-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .dot-red { background: #ff5f56; }
+        .dot-yellow { background: #ffbd2e; }
+        .dot-green { background: #27c93f; }
+        .terminal-title {
+            margin-left: auto;
+            margin-right: auto;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        .terminal-body {
+            padding: 24px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            line-height: 1.7;
+            color: #d1d9e6;
+        }
+        .t-green { color: #00e676; }
+        .t-cyan { color: #00f2fe; }
+        .t-dim { color: #586982; }
+
+        /* Keybindings Table */
+        .kb-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 30px;
+        }
+        .kb-table th, .kb-table td {
+            padding: 16px 20px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-glass);
+        }
+        .kb-table th {
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .kbd-key {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        /* Footer */
+        footer {
+            border-top: 1px solid var(--border-glass);
+            padding: 40px 8%;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+        footer a {
+            color: #fff;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .nav-links { display: none; }
+            .hero { padding: 60px 4% 40px; }
+            .install-box { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="glow-sphere glow-1"></div>
+    <div class="glow-sphere glow-2"></div>
+
+    <nav>
+        <a href="#" class="logo-wrap">
+            <span class="material-symbols-outlined logo-icon">blur_on</span>
+            <span>Ouroborus</span>
+        </a>
+        <div class="nav-links">
+            <a href="#features">Features</a>
+            <a href="#cli">CLI Reference</a>
+            <a href="#keybinds">Keybindings</a>
+            <a href="https://github.com/Pratyush283p/ouroborus-shell" target="_blank" class="btn-gh">
+                <span class="material-symbols-outlined" style="font-size: 18px;">code</span>
+                GitHub
+            </a>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <div class="hero-badge">
+            <span class="material-symbols-outlined" style="font-size: 16px;">bolt</span>
+            v1.0.0 Now Available
+        </div>
+        <h1>The Reactive Desktop Shell for Hyprland</h1>
+        <p>Built with Quickshell and Qt 6. Featuring dynamic Material 3 palettes, hardware-accelerated video wallpapers, integrated Notch Island, and Antigravity AI.</p>
+
+        <div class="install-box" onclick="copyInstallCmd()">
+            <span class="copied-toast" id="copiedToast">Copied to clipboard!</span>
+            <span class="material-symbols-outlined" style="color: var(--accent-cyan); font-size: 20px;">terminal</span>
+            <code id="cmdText">bash &lt;(curl -sSL https://raw.githubusercontent.com/Pratyush283p/ouroborus-shell/main/install.sh)</code>
+            <button class="copy-btn" title="Copy command">
+                <span class="material-symbols-outlined" id="copyIcon">content_copy</span>
+            </button>
+        </div>
+    </header>
+
+    <section class="section-wrap" id="features">
+        <div class="section-header">
+            <h2>Crafted for Ultimate Flow</h2>
+            <p>Every pixel and component fine-tuned for high responsiveness and low overhead.</p>
+        </div>
+
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="card-icon">
+                    <span class="material-symbols-outlined">palette</span>
+                </div>
+                <h3>Material Design 3 Colors</h3>
+                <p>Full dynamic color schemes extracted automatically from your wallpaper and propagated to all windows, bars, and cards.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="card-icon green">
+                    <span class="material-symbols-outlined">movie_filter</span>
+                </div>
+                <h3>Hardware Video Wallpapers</h3>
+                <p>VAAPI hardware-accelerated playback with intelligent auto-pause heuristics when battery is low or full-screen windows are focused.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="card-icon purple">
+                    <span class="material-symbols-outlined">smart_toy</span>
+                </div>
+                <h3>Antigravity AI Assistant</h3>
+                <p>Direct integration with Gemini 3.8 Flash, Gemini 3.8 Pro, Claude 3.7 Sonnet, and custom local endpoints right from the launcher.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="card-icon">
+                    <span class="material-symbols-outlined">pill</span>
+                </div>
+                <h3>Dynamic Notch Island</h3>
+                <p>Fluid top-island that reacts live to MPRIS music players, active file downloads, and critical system notifications.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="card-icon green">
+                    <span class="material-symbols-outlined">air</span>
+                </div>
+                <h3>Live Smart Weather</h3>
+                <p>Atmospheric weather shaders with live hourly forecasts, temperature graphs, and metric/imperial conversions.</p>
+            </div>
+
+            <div class="feature-card">
+                <div class="card-icon purple">
+                    <span class="material-symbols-outlined">sync_saved_locally</span>
+                </div>
+                <h3>Non-Destructive Updates</h3>
+                <p>Automated snapshot backups before every update. Your local customizations and model configs are 100% immune from overwrite.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="section-wrap" id="cli">
+        <div class="section-header">
+            <h2>Command-Line Control</h2>
+            <p>Manage your entire desktop environment with the dedicated <code>ouroborus</code> CLI utility.</p>
+        </div>
+
+        <div class="terminal-wrap">
+            <div class="terminal-topbar">
+                <div class="terminal-dot dot-red"></div>
+                <div class="terminal-dot dot-yellow"></div>
+                <div class="terminal-dot dot-green"></div>
+                <div class="terminal-title">ouroborus doctor</div>
+            </div>
+            <div class="terminal-body">
+                <span class="t-cyan">$ ouroborus status</span><br>
+                <span class="t-green">● Shell Status:</span> Running (PID: 1474)<br>
+                &nbsp;&nbsp;Memory:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1324 MB<br>
+                &nbsp;&nbsp;Config:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;~/.config/quickshell/caelestia<br>
+                &nbsp;&nbsp;Tracking:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;https://github.com/Pratyush283p/ouroborus-shell.git<br>
+                &nbsp;&nbsp;Compositor:&nbsp;&nbsp;&nbsp;&nbsp;Hyprland (HDMI-A-1)<br><br>
+                <span class="t-cyan">$ ouroborus doctor</span><br>
+                <span class="t-green">[✓]</span> quickshell /usr/bin/quickshell<br>
+                <span class="t-green">[✓]</span> hyprland /usr/bin/hyprland<br>
+                <span class="t-green">[✓]</span> python3 /usr/bin/python3<br>
+                <span class="t-green">[✓]</span> foot /usr/bin/foot<br>
+                <span class="t-green">[✓]</span> git /usr/bin/git<br>
+                <span class="t-green">[✓]</span> ffmpeg /usr/bin/ffmpeg<br>
+                <span class="t-green">[✓]</span> cachy-update /usr/bin/cachy-update<br>
+                <span class="t-green">[✓]</span> QML Syntax & Component Integrity OK
+            </div>
+        </div>
+    </section>
+
+    <section class="section-wrap" id="keybinds">
+        <div class="section-header">
+            <h2>Quick Keybindings</h2>
+            <p>Effortlessly control your shell without leaving the keyboard.</p>
+        </div>
+
+        <table class="kb-table">
+            <thead>
+                <tr>
+                    <th>Keybinding</th>
+                    <th>Function</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="kbd-key">SUPER</span> + <span class="kbd-key">Tab</span> or <span class="kbd-key">CTRL</span> + <span class="kbd-key">Tab</span></td>
+                    <td>Toggle Workspace Overview</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd-key">SUPER</span> + <span class="kbd-key">Space</span></td>
+                    <td>Open Fuzzy App Launcher & AI Assistant</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd-key">SUPER</span> + <span class="kbd-key">N</span></td>
+                    <td>Open Nexus Control Center & Settings</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd-key">SUPER</span> + <span class="kbd-key">V</span></td>
+                    <td>Open Clipboard History Popout</td>
+                </tr>
+                <tr>
+                    <td><span class="kbd-key">SUPER</span> + <span class="kbd-key">Shift</span> + <span class="kbd-key">S</span></td>
+                    <td>Area Screenshot with Annotation Tool</td>
+                </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <footer>
+        <p>Built with ❤️ by <a href="https://github.com/Pratyush283p" target="_blank">@Pratyush283p</a> • Licensed under GNU GPL-3.0</p>
+    </footer>
+
+    <script>
+        function copyInstallCmd() {
+            const cmd = "bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/ouroborus-shell/main/install.sh)";
+            navigator.clipboard.writeText(cmd).then(() => {
+                const toast = document.getElementById('copiedToast');
+                const icon = document.getElementById('copyIcon');
+                toast.classList.add('active');
+                icon.innerText = 'check';
+                setTimeout(() => {
+                    toast.classList.remove('active');
+                    icon.innerText = 'content_copy';
+                }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>

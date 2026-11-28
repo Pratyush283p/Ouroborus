@@ -1,0 +1,16 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary & backup files
+*.swp
+*.swo
+*~
+.backup/
+build/
+
+# Local cache & logs
+.cache/
+*.log
+*.qslog
