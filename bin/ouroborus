@@ -228,6 +228,18 @@ cmd_companion() {
     if [[ "${1:-}" == "toggle" ]]; then
         qs ipc -c caelestia call companion toggle
         return 0
+    elif [[ "${1:-}" == "toggle-mode" || "${1:-}" == "mode-toggle" ]]; then
+        qs ipc -c caelestia call companion toggleMode
+        return 0
+    elif [[ "${1:-}" == "mode" ]]; then
+        if [[ -n "${2:-}" ]]; then
+            qs ipc -c caelestia call companion setMode "$2"
+        else
+            local cur_mode
+            cur_mode=$(qs ipc -c caelestia call companion getMode 2>/dev/null || echo "unknown")
+            echo -e "Current Companion Mode: ${GREEN}$cur_mode${RESET}"
+        fi
+        return 0
     fi
     if [[ -x "$comp_cli" ]]; then
         exec "$comp_cli" "$@"

@@ -107,16 +107,28 @@ Singleton {
         root.visibleWithWindows = !root.visibleWithWindows;
     }
 
-    function toggleVoice(): void {
-        root.companionListening = !root.companionListening;
+    function toggleVoice() {
+        if (root.companionListening || root.companionThinking || root.companionSpeaking) {
+            root.stopVoice();
+        } else {
+            root.startVoice();
+        }
     }
 
-    function startVoice(): void {
+    function startVoice() {
+        root.companionSpeaking = false;
+        root.companionThinking = false;
         root.companionListening = true;
+        notchSttProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-companion.py"), "listen"];
+        notchSttProc.running = true;
     }
 
-    function stopVoice(): void {
+    function stopVoice() {
         root.companionListening = false;
+        root.companionThinking = false;
+        root.companionSpeaking = false;
+        notchSttProc.running = false;
+        notchQueryProc.running = false;
     }
 
     // Brings the island down to say a lock key changed. Ignored until the first keyboard state has
@@ -274,5 +286,62 @@ Singleton {
 
         interval: GlobalConfig.notch.notifDuration
         onTriggered: root.notifShown = false
+    }
+
+    // Hitodama AI companion speech-to-text and query execution
+    Process {
+        id: notchSttProc
+
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const data = JSON.parse(line);
+                    if (data.text && data.text.trim().length > 0) {
+                        root.companionListening = false;
+                        root.companionThinking = true;
+                        notchQueryProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-companion.py"), "query", data.text.trim(), "--speak"];
+                        notchQueryProc.running = true;
+                    } else {
+                        root.companionListening = false;
+                    }
+                } catch (e) {
+                    root.companionListening = false;
+                }
+            }
+        }
+
+        onExited: (code, status) => {
+            if (root.companionListening)
+                root.companionListening = false;
+        }
+    }
+
+    Process {
+        id: notchQueryProc
+
+        stdout: SplitParser {
+            onRead: line => {
+                try {
+                    const data = JSON.parse(line);
+                    if (data.reply) {
+                        root.companionSpeaking = true;
+                        speakingTimer.restart();
+                    }
+                } catch (e) {}
+            }
+        }
+
+        onExited: (code, status) => {
+            root.companionThinking = false;
+        }
+    }
+
+    Timer {
+        id: speakingTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            root.companionSpeaking = false;
+        }
     }
 }

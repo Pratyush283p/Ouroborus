@@ -38,9 +38,19 @@ Scope {
     CustomShortcut {
         // qmllint enable unresolved-type
         name: "hitodama"
-        description: "Toggle Hitodama AI companion voice in Notch"
+        description: "Toggle AI companion (respects active mode: Normal or Graphical)"
         onPressed: {
-            NotchIsland.toggleVoice();
+            CompanionState.trigger();
+        }
+    }
+
+    // qmllint disable unresolved-type
+    CustomShortcut {
+        // qmllint enable unresolved-type
+        name: "companionToggleMode"
+        description: "Toggle AI companion mode between Normal (Notch) and Graphical (Ava)"
+        onPressed: {
+            CompanionState.toggleAiMode();
         }
     }
 
@@ -520,18 +530,23 @@ Scope {
 
     IpcHandler {
         function toggle(): void {
-            NotchIsland.toggleVoice();
-            CompanionState.toggle();
+            CompanionState.trigger();
         }
 
         function listen(): void {
-            NotchIsland.startVoice();
-            CompanionState.open();
+            if (CompanionState.aiMode === "graphical") {
+                CompanionState.open();
+            } else {
+                NotchIsland.startVoice();
+            }
         }
 
         function stop(): void {
-            NotchIsland.stopVoice();
-            CompanionState.close();
+            if (CompanionState.aiMode === "graphical") {
+                CompanionState.close();
+            } else {
+                NotchIsland.stopVoice();
+            }
         }
 
         target: "hitodama"
@@ -539,7 +554,19 @@ Scope {
 
     IpcHandler {
         function toggle(): void {
-            CompanionState.toggle();
+            CompanionState.trigger();
+        }
+
+        function toggleMode(): void {
+            CompanionState.toggleAiMode();
+        }
+
+        function setMode(mode: string): void {
+            CompanionState.setMode(mode);
+        }
+
+        function getMode(): string {
+            return CompanionState.aiMode;
         }
 
         function open(): void {

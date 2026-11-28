@@ -52,9 +52,10 @@ def get_mic_target():
             if in_sources:
                 if any(k in line for k in ["Filters:", "Streams:", "Sinks:", "Video", "Settings"]):
                     break
-                m = re.search(r"(\*)?\s*(\d+)\.\s+", line)
+                clean_line = re.sub(r"^[│\s]+", "", line)
+                m = re.search(r"^(\*)?\s*(\d+)\.", clean_line)
                 if m:
-                    if m.group(1):
+                    if m.group(1) == "*":
                         return m.group(2)
                     if first_id is None:
                         first_id = m.group(2)
@@ -62,17 +63,18 @@ def get_mic_target():
             return first_id
     except Exception:
         pass
-    return "@DEFAULT_AUDIO_SOURCE@"
+    return None
 
 target = get_mic_target()
 cmd = [
     "pw-record",
-    "--target", target,
     "--rate", "16000",
     "--channels", "1",
     "--format", "s16",
     "--raw", "-"
 ]
+if target:
+    cmd.extend(["--target", str(target)])
 
 try:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -109,10 +111,10 @@ try:
         # Baseline noise floor calibration over first 3 chunks (300ms)
         if chunks_recorded <= 3:
             noise_samples.append(rms)
-            threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.8, 550.0)
+            threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.35, 120.0)
             continue
 
-        threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.8, 550.0)
+        threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.35, 120.0)
 
         if rms > threshold:
             speech_detected = True
