@@ -99,12 +99,27 @@ def agentic_action(query):
         run_cmd("caelestia screenshot")
         return "Captured screen. You can edit, copy text with OCR, or search with Google Lens in the preview window."
 
+    # Time & Date inquiries
+    if any(k in q for k in ["time", "clock"]) and not "timer" in q:
+        curr_time = time.strftime("%I:%M %p")
+        return f"The current time is {curr_time}."
+
+    if any(k in q for k in ["date", "today", "day is it", "what day"]):
+        curr_date = time.strftime("%A, %B %d, %Y")
+        return f"Today is {curr_date}."
+
     # General Antigravity agentic conversation
     if any(k in q for k in ["who are you", "what are you"]):
         return "I am your Antigravity Desktop Companion, powered by Google DeepMind's agentic AI. I live right here inside your Caelestia Hyprland desktop environment."
 
     if any(k in q for k in ["hello", "hi", "hey"]):
         return "Hey there! Ready to assist you. Ask me to run system checks, control media, set timers, or automate tasks."
+
+    if "how are you" in q:
+        return "I am doing great and running smoothly on your desktop. How can I help you today?"
+
+    if any(k in q for k in ["what can you do", "help", "commands"]):
+        return "I can answer questions, tell you the time and system health, manage music, set timers, take screenshots, and automate tasks on your desktop."
 
     # Call Antigravity (agy CLI) for general intelligence, answers, and guidance
     agy_candidates = [

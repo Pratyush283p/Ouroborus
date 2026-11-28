@@ -27,41 +27,25 @@ if [ ! -f "$MODEL" ] || [ ! -x "$WHISPER_BIN" ]; then
     exit 0
 fi
 
+# Ensure microphone mixer levels are calibrated (no rail-to-rail clipping distortion)
+if command -v amixer >/dev/null 2>&1; then
+    amixer -c 0 sset 'Front Mic Boost' 0 >/dev/null 2>&1 || true
+    amixer -c 0 sset 'Capture' 45 >/dev/null 2>&1 || true
+fi
+if command -v wpctl >/dev/null 2>&1; then
+    wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0 >/dev/null 2>&1 || true
+fi
+
 tmp_wav="/tmp/caelestia-stt-$$.wav"
 trap 'rm -f "$tmp_wav"' EXIT
 
 # Run Python-based smart VAD recording
 python3 - << 'EOF' "$tmp_wav"
-import sys, os, subprocess, struct, math, time, re, wave
+import sys, os, subprocess, struct, math, time, collections, wave
 
 wav_out = sys.argv[1]
 
-def get_mic_target():
-    try:
-        res = subprocess.run(["wpctl", "status"], capture_output=True, text=True, timeout=2)
-        in_sources = False
-        first_id = None
-        for line in res.stdout.splitlines():
-            if "Sources:" in line:
-                in_sources = True
-                continue
-            if in_sources:
-                if any(k in line for k in ["Filters:", "Streams:", "Sinks:", "Video", "Settings"]):
-                    break
-                clean_line = re.sub(r"^[│\s]+", "", line)
-                m = re.search(r"^(\*)?\s*(\d+)\.", clean_line)
-                if m:
-                    if m.group(1) == "*":
-                        return m.group(2)
-                    if first_id is None:
-                        first_id = m.group(2)
-        if first_id:
-            return first_id
-    except Exception:
-        pass
-    return None
-
-target = get_mic_target()
+# Record from default PipeWire source (no integer target IDs)
 cmd = [
     "pw-record",
     "--rate", "16000",
@@ -69,8 +53,6 @@ cmd = [
     "--format", "s16",
     "--raw", "-"
 ]
-if target:
-    cmd.extend(["--target", str(target)])
 
 try:
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -80,19 +62,20 @@ except Exception:
 chunk_ms = 100
 chunk_bytes = int(16000 * (chunk_ms / 1000.0) * 2) # 3200 bytes per 100ms
 
-recorded_frames = []
+pre_buffer = collections.deque(maxlen=6) # 600ms pre-speech buffer
+speech_frames = []
 speech_detected = False
 silence_chunks = 0
 chunks_recorded = 0
-noise_samples = []
+noise_floor = None
 
 # VAD parameters:
-# 4.5s initial timeout if zero speech is heard
-# 1.0s silence after speech to trigger transcription
-# Max total 10s speech duration
-MAX_INITIAL_SILENCE_CHUNKS = 45
-MAX_POST_SPEECH_SILENCE_CHUNKS = 10
-MAX_TOTAL_CHUNKS = 100
+# Up to 4.5s initial window to detect speech start
+# 1.3s post-speech silence cutoff once speech has ended
+# 10.0s maximum total speech duration
+MAX_INITIAL_SILENCE_CHUNKS = 45     # 4.5 seconds
+MAX_POST_SPEECH_SILENCE_CHUNKS = 13 # 1.3 seconds
+MAX_TOTAL_CHUNKS = 100              # 10.0 seconds
 
 try:
     while chunks_recorded < MAX_TOTAL_CHUNKS:
@@ -101,33 +84,44 @@ try:
             break
 
         chunks_recorded += 1
-        recorded_frames.append(raw)
         samples = struct.unpack(f"{len(raw)//2}h", raw)
         mean_bias = sum(samples) / len(samples)
         rms = math.sqrt(sum((s - mean_bias) ** 2 for s in samples) / len(samples))
 
-        # Baseline noise floor over first 3 chunks (300ms)
-        if chunks_recorded <= 3:
-            noise_samples.append(rms)
-            continue
-
-        base_noise = float(sum(noise_samples) / len(noise_samples)) if noise_samples else 100.0
-        threshold = max(base_noise * 1.5, 250.0)
-
-        if rms > threshold:
-            speech_detected = True
-            silence_chunks = 0
+        # Dynamic ambient noise floor tracking
+        if noise_floor is None:
+            noise_floor = rms
         else:
-            if speech_detected:
+            if rms < noise_floor:
+                noise_floor = 0.8 * noise_floor + 0.2 * rms
+            else:
+                noise_floor = 0.98 * noise_floor + 0.02 * rms
+
+        # Speech threshold: typical ambient is 50-120; speech is 800-15000
+        threshold = max(noise_floor * 2.5, 350.0)
+
+        if not speech_detected:
+            pre_buffer.append(raw)
+            if rms > threshold:
+                speech_detected = True
+                speech_frames.extend(pre_buffer)
+                pre_buffer.clear()
+                silence_chunks = 0
+            else:
+                silence_chunks += 1
+                if silence_chunks >= MAX_INITIAL_SILENCE_CHUNKS:
+                    # No speech detected within initial timeout
+                    break
+        else:
+            speech_frames.append(raw)
+            silence_thresh = max(noise_floor * 1.5, 200.0)
+            if rms < silence_thresh:
                 silence_chunks += 1
                 if silence_chunks >= MAX_POST_SPEECH_SILENCE_CHUNKS:
                     # User completed their utterance
                     break
             else:
-                silence_chunks += 1
-                if silence_chunks >= MAX_INITIAL_SILENCE_CHUNKS:
-                    # Initial silence timeout
-                    break
+                silence_chunks = 0
 finally:
     proc.terminate()
     try:
@@ -135,15 +129,15 @@ finally:
     except Exception:
         proc.kill()
 
-if not recorded_frames or len(recorded_frames) < 5:
+if not speech_detected or len(speech_frames) < 5:
     sys.exit(0)
 
-# Write frames to WAV
+# Write recorded speech frames to 16kHz 16-bit mono WAV
 with wave.open(wav_out, "wb") as wf:
     wf.setnchannels(1)
     wf.setsampwidth(2)
     wf.setframerate(16000)
-    wf.writeframes(b"".join(recorded_frames))
+    wf.writeframes(b"".join(speech_frames))
 
 EOF
 
@@ -156,5 +150,13 @@ fi
 raw_output=$("$WHISPER_BIN" -m "$MODEL" -f "$tmp_wav" -nt -np -t 4 --suppress-nst 2>/dev/null)
 
 cleaned=$(echo "$raw_output" | sed -E -e 's/\[BLANK_AUDIO\]//g' -e 's/\[[^]]*\]//g' -e 's/\([^)]*\)//g' | tr '\n' ' ' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+
+# Filter out common Whisper hallucination artifacts on near-silence
+shopt -s nocasematch
+case "$cleaned" in
+    ""|"you"|"thank you"|"thank you."|"thanks for watching."|"thanks for watching"|"bye."|"bye"|"so")
+        cleaned=""
+        ;;
+esac
 
 echo "$cleaned"
