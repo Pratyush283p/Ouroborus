@@ -2,7 +2,7 @@
 # ==============================================================================
 # Ouroborus Shell CLI - Official Command-Line Interface
 # Author: Pratyush283p
-# Repository: https://github.com/Pratyush283p/ouroborus-shell
+# Repository: https://github.com/Pratyush283p/Ouroborus
 # ==============================================================================
 
 set -uo pipefail
@@ -118,7 +118,7 @@ cmd_status() {
         echo -e "${GREEN}● Shell Status:${RESET} Running (PID: $pids)"
         echo -e "  Memory:        $(ps -o rss= -p "$pids" 2>/dev/null | awk '{print int($1/1024) " MB"}' || echo 'N/A')"
         echo -e "  Config:        $CONFIG_DIR"
-        echo -e "  Tracking:      https://github.com/Pratyush283p/ouroborus-shell.git"
+        echo -e "  Tracking:      https://github.com/Pratyush283p/Ouroborus.git"
     else
         echo -e "${RED}○ Shell Status:${RESET} Stopped"
     fi
@@ -155,7 +155,7 @@ cmd_wallpaper() {
 
 cmd_update() {
     print_banner
-    echo -e "${CYAN}[*] Checking for updates from GitHub (Pratyush283p/ouroborus-shell)...${RESET}"
+    echo -e "${CYAN}[*] Checking for updates from GitHub (Pratyush283p/Ouroborus)...${RESET}"
     if [[ -f "$UPDATE_ENGINE" ]]; then
         python3 "$UPDATE_ENGINE" check
         echo ""
@@ -227,7 +227,7 @@ cmd_version() {
     echo "Version:    $VERSION"
     echo "Release:    Ouroborus Mainline"
     echo "Author:     Pratyush283p"
-    echo "GitHub:     https://github.com/Pratyush283p/ouroborus-shell"
+    echo "GitHub:     https://github.com/Pratyush283p/Ouroborus"
 }
 
 # Main command dispatcher

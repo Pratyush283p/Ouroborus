@@ -11,7 +11,7 @@
 [![Author](https://img.shields.io/badge/Author-@Pratyush283p-blueviolet?style=for-the-badge)](https://github.com/Pratyush283p)
 [![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=for-the-badge)](LICENSE)
 
-[**Live Demo & Documentation**](https://pratyush283p.github.io/ouroborus-shell/) • [**Report Bug**](https://github.com/Pratyush283p/ouroborus-shell/issues) • [**Request Feature**](https://github.com/Pratyush283p/ouroborus-shell/issues)
+[**Live Demo & Documentation**](https://pratyush283p.github.io/Ouroborus/) • [**Report Bug**](https://github.com/Pratyush283p/Ouroborus/issues) • [**Request Feature**](https://github.com/Pratyush283p/Ouroborus/issues)
 
 ---
 
@@ -22,7 +22,7 @@
 Install Ouroborus Shell in seconds with a single command:
 
 ```bash
-bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/ouroborus-shell/main/install.sh)
+bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/Ouroborus/main/install.sh)
 ```
 
 > [!TIP]
@@ -94,7 +94,7 @@ If you prefer installing manually from source:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/Pratyush283p/ouroborus-shell.git ~/.local/share/caelestia-shell
+git clone https://github.com/Pratyush283p/Ouroborus.git ~/.local/share/caelestia-shell
 
 # 2. Link configuration for Quickshell
 mkdir -p ~/.config/quickshell
@@ -122,7 +122,7 @@ ouroborus start
 ## 📂 Architecture
 
 ```
-ouroborus-shell/
+Ouroborus/
 ├── bin/                 # Ouroborus CLI utility
 ├── components/          # Reusable QML controls, shapes & animations
 ├── daemons/             # Background monitors (idle, shortcuts, rotator)

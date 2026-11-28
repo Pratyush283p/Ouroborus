@@ -23,7 +23,7 @@ from pathlib import Path
 # Change these values or configure them to point to your personal release repo.
 # ==============================================================================
 SHELL_RELEASE_NAME = "Ouroborus"  # Shell release name
-SHELL_RELEASE_REPO = "https://github.com/Pratyush283p/ouroborus-shell.git"  # Personal release repository
+SHELL_RELEASE_REPO = "https://github.com/Pratyush283p/Ouroborus.git"  # Personal release repository
 SHELL_RELEASE_BRANCH = "main"         # Branch to track for releases
 
 HOME = Path.home()

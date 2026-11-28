@@ -17,7 +17,7 @@ Singleton {
     // Edit these variables or rename them to your custom shell name/repo:
     // =========================================================================
     property string shellReleaseName: (ShellBranding.enabled && ShellBranding.displayName) ? ShellBranding.displayName : "Ouroborus"
-    property string shellReleaseRepo: "https://github.com/Pratyush283p/ouroborus-shell.git"
+    property string shellReleaseRepo: "https://github.com/Pratyush283p/Ouroborus.git"
     property string shellReleaseBranch: GlobalConfig.services.updateBranch || "main"
 
     readonly property string repoPath: GlobalConfig.services.repoPath || `${Paths.home}/.local/share/caelestia-shell`

@@ -391,7 +391,7 @@
             <a href="#features">Features</a>
             <a href="#cli">CLI Reference</a>
             <a href="#keybinds">Keybindings</a>
-            <a href="https://github.com/Pratyush283p/ouroborus-shell" target="_blank" class="btn-gh">
+            <a href="https://github.com/Pratyush283p/Ouroborus" target="_blank" class="btn-gh">
                 <span class="material-symbols-outlined" style="font-size: 18px;">code</span>
                 GitHub
             </a>
@@ -409,7 +409,7 @@
         <div class="install-box" onclick="copyInstallCmd()">
             <span class="copied-toast" id="copiedToast">Copied to clipboard!</span>
             <span class="material-symbols-outlined" style="color: var(--accent-cyan); font-size: 20px;">terminal</span>
-            <code id="cmdText">bash &lt;(curl -sSL https://raw.githubusercontent.com/Pratyush283p/ouroborus-shell/main/install.sh)</code>
+            <code id="cmdText">bash &lt;(curl -sSL https://raw.githubusercontent.com/Pratyush283p/Ouroborus/main/install.sh)</code>
             <button class="copy-btn" title="Copy command">
                 <span class="material-symbols-outlined" id="copyIcon">content_copy</span>
             </button>
@@ -491,7 +491,7 @@
                 <span class="t-green">● Shell Status:</span> Running (PID: 1474)<br>
                 &nbsp;&nbsp;Memory:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1324 MB<br>
                 &nbsp;&nbsp;Config:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;~/.config/quickshell/caelestia<br>
-                &nbsp;&nbsp;Tracking:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;https://github.com/Pratyush283p/ouroborus-shell.git<br>
+                &nbsp;&nbsp;Tracking:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;https://github.com/Pratyush283p/Ouroborus.git<br>
                 &nbsp;&nbsp;Compositor:&nbsp;&nbsp;&nbsp;&nbsp;Hyprland (HDMI-A-1)<br><br>
                 <span class="t-cyan">$ ouroborus doctor</span><br>
                 <span class="t-green">[✓]</span> quickshell /usr/bin/quickshell<br>
@@ -550,7 +550,7 @@
 
     <script>
         function copyInstallCmd() {
-            const cmd = "bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/ouroborus-shell/main/install.sh)";
+            const cmd = "bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/Ouroborus/main/install.sh)";
             navigator.clipboard.writeText(cmd).then(() => {
                 const toast = document.getElementById('copiedToast');
                 const icon = document.getElementById('copyIcon');

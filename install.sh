@@ -2,12 +2,12 @@
 # ==============================================================================
 # Ouroborus Shell - Automated System Installer
 # Author: Pratyush283p
-# Repository: https://github.com/Pratyush283p/ouroborus-shell
+# Repository: https://github.com/Pratyush283p/Ouroborus
 # ==============================================================================
 
 set -uo pipefail
 
-REPO_URL="https://github.com/Pratyush283p/ouroborus-shell.git"
+REPO_URL="https://github.com/Pratyush283p/Ouroborus.git"
 BRANCH="main"
 SHELL_NAME="Ouroborus Shell"
 TARGET_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/caelestia-shell"
