@@ -218,23 +218,15 @@ Item {
                 ColumnLayout {
                     id: clockColumn
 
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 0
+                    anchors.centerIn: parent
+                    spacing: 2
 
-                    // The hours and minutes are what the notch centres on. The am/pm hangs off to
-                    // the right, and an empty space as wide as it on the left balances the row, so
-                    // the time sits dead centre with the date under it
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        spacing: Tokens.spacing.extraSmall
-
-                        Item {
-                            visible: Units.twelveHourClock
-                            Layout.preferredWidth: amPm.implicitWidth
-                        }
+                        spacing: 4
 
                         StyledText {
+                            Layout.alignment: Qt.AlignVCenter
                             text: `${Time.hourStr}:${Time.minuteStr}`
                             color: Colours.palette.m3primary
                             font: root.tight ? Tokens.font.label.builders.large.weight(Font.DemiBold).build() : Tokens.font.title.builders.small.weight(Font.DemiBold).build()
@@ -244,8 +236,9 @@ Item {
                             id: amPm
 
                             visible: Units.twelveHourClock
+                            Layout.alignment: Qt.AlignBaseline
                             text: Time.amPmStr.toLowerCase()
-                            color: Colours.palette.m3primary
+                            color: Colours.palette.m3onSurfaceVariant
                             font: Tokens.font.label.small
                         }
                     }
@@ -253,7 +246,7 @@ Item {
                     StyledText {
                         visible: !root.tight
                         Layout.alignment: Qt.AlignHCenter
-                        text: Time.format("ddd d MMM")
+                        text: Time.format("ddd, d MMM")
                         color: Colours.palette.m3onSurfaceVariant
                         font: Tokens.font.label.small
                     }

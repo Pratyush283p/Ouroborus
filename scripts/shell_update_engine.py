@@ -69,6 +69,7 @@ PROTECTED_FILES = {
     "services/Weather.qml",
     "services/DownloadTracker.qml",
     "scripts/caelestia-download-monitor.py",
+    "scripts/companion",
     "modules/dashboard/media/SingleLyricView.qml",
     "modules/dashboard/media/LyricsPane.qml",
     "modules/dashboard/WeatherTab.qml",
