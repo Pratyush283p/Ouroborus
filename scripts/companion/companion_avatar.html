@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Holographic Avatar | Ouroborus Companion</title>
+    <style>
+        :root {
+            --primary-glow: #00f2fe;
+            --secondary-glow: #9d4edd;
+            --accent-glow: #ff007f;
+            --bg-color: transparent;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "JetBrains Mono", sans-serif;
+            user-select: none;
+        }
+
+        #avatarViewport {
+            position: relative;
+            width: 320px;
+            height: 380px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 16px rgba(0, 242, 254, 0.35));
+        }
+
+        /* Ambient Hologram Scanlines */
+        .scanlines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 242, 254, 0.04) 50%
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+            border-radius: 20px;
+        }
+
+        .halo-ring {
+            position: absolute;
+            top: 25px;
+            width: 120px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid rgba(0, 242, 254, 0.7);
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.8), inset 0 0 10px rgba(157, 78, 221, 0.6);
+            transform: rotateX(75deg);
+            animation: haloFloat 3s ease-in-out infinite alternate;
+            pointer-events: none;
+        }
+
+        @keyframes haloFloat {
+            0% { transform: translateY(0px) rotateX(75deg); opacity: 0.7; }
+            100% { transform: translateY(-6px) rotateX(75deg); opacity: 1.0; }
+        }
+
+        /* Status & Expression Pill */
+        .hud-status-bar {
+            position: absolute;
+            bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(10, 15, 25, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 242, 254, 0.35);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #00f2fe;
+            text-shadow: 0 0 8px rgba(0, 242, 254, 0.8);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #00f2fe;
+            box-shadow: 0 0 8px #00f2fe;
+            animation: pulseDot 2s infinite;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 0.6; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.2); }
+        }
+
+        /* Debug Quick Toolbar (Toggle with 'D' key) */
+        #debugPanel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            background: rgba(15, 20, 30, 0.9);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 8px;
+            padding: 8px;
+            z-index: 100;
+            font-size: 10px;
+        }
+
+        #debugPanel button {
+            background: rgba(0, 242, 254, 0.15);
+            border: 1px solid rgba(0, 242, 254, 0.4);
+            color: #e0e0e0;
+            padding: 3px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 10px;
+        }
+
+        #debugPanel button:hover {
+            background: rgba(0, 242, 254, 0.35);
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="avatarViewport">
+        <div class="halo-ring" id="haloRing"></div>
+        <canvas id="avatarCanvas" width="640" height="760"></canvas>
+        <div class="scanlines"></div>
+        <div class="hud-status-bar" id="hudBar">
+            <div class="status-dot" id="statusDot"></div>
+            <span id="hudText">AVA • NEUTRAL</span>
+        </div>
+    </div>
+
+    <!-- Debug Panel for interactive testing -->
+    <div id="debugPanel">
+        <strong style="color:#00f2fe; margin-bottom:2px;">EXPRESSIONS</strong>
+        <button onclick="setExpression('neutral')">Neutral</button>
+        <button onclick="setExpression('happy')">Happy</button>
+        <button onclick="setExpression('smug')">Smug</button>
+        <button onclick="setExpression('flustered')">Flustered</button>
+        <button onclick="setExpression('thinking')">Thinking</button>
+        <button onclick="setExpression('focused')">Focused</button>
+        <button onclick="setExpression('annoyed')">Annoyed</button>
+        <strong style="color:#9d4edd; margin-top:4px; margin-bottom:2px;">SPEECH</strong>
+        <button onclick="toggleSpeech()">Toggle Speak</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('avatarCanvas');
+        const ctx = canvas.getContext('2d');
+        const hudText = document.getElementById('hudText');
+        const statusDot = document.getElementById('statusDot');
+        const haloRing = document.getElementById('haloRing');
+        const debugPanel = document.getElementById('debugPanel');
+
+        // State Machine
+        let expression = "neutral";   // neutral, happy, smug, flustered, thinking, focused, annoyed
+        let mood = "calm";
+        let isSpeaking = false;
+        let speechTimer = null;
+        let blinkProgress = 0;        // 0 = open, 1 = closed
+        let isBlinking = false;
+        let lastBlinkTime = performance.now();
+        let nextBlinkInterval = 3500;
+        let mouthOpen = 0;            // 0 = closed, 1 = full open
+        let mouthWidth = 0.5;
+
+        // Head and cursor look tracking
+        let targetLookX = 0;
+        let targetLookY = 0;
+        let currentLookX = 0;
+        let currentLookY = 0;
+        let breathTime = 0;
+
+        // Color themes matching emotional state
+        const MOOD_PALETTES = {
+            neutral:   { glow: '#00f2fe', accent: '#9d4edd', eye: '#00c6ff', blush: 0.15 },
+            happy:     { glow: '#00ffaa', accent: '#ffe600', eye: '#00ffa3', blush: 0.45 },
+            smug:      { glow: '#ff7700', accent: '#ff007f', eye: '#ffaa00', blush: 0.25 },
+            flustered: { glow: '#ff007f', accent: '#ff0055', eye: '#ff3388', blush: 0.85 },
+            thinking:  { glow: '#bd00ff', accent: '#00f2fe', eye: '#a855f7', blush: 0.10 },
+            focused:   { glow: '#3b82f6', accent: '#06b6d4', eye: '#60a5fa', blush: 0.05 },
+            annoyed:   { glow: '#ef4444', accent: '#f97316', eye: '#f87171', blush: 0.35 }
+        };
+
+        // Window Mouse Tracking for Gaze Tracking
+        window.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            targetLookX = Math.max(-1, Math.min(1, (e.clientX - cx) / (rect.width / 2)));
+            targetLookY = Math.max(-1, Math.min(1, (e.clientY - cy) / (rect.height / 2)));
+        });
+
+        // Debug Panel Toggle on 'D'
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'd' || e.key === 'D') {
+                debugPanel.style.display = debugPanel.style.display === 'flex' ? 'none' : 'flex';
+            }
+        });
+
+        // Set Expression & Update HUD
+        function setExpression(expr, newMood = null) {
+            expression = expr;
+            if (newMood) mood = newMood;
+            const palette = MOOD_PALETTES[expression] || MOOD_PALETTES.neutral;
+            hudText.textContent = `AVA • ${expression.toUpperCase()}`;
+            hudText.style.color = palette.glow;
+            hudText.style.textShadow = `0 0 8px ${palette.glow}`;
+            statusDot.style.background = palette.glow;
+            statusDot.style.boxShadow = `0 0 8px ${palette.glow}`;
+            haloRing.style.borderColor = palette.glow;
+            haloRing.style.boxShadow = `0 0 15px ${palette.glow}, inset 0 0 10px ${palette.accent}`;
+        }
+
+        // Toggle speech simulation
+        function toggleSpeech(duration = 0) {
+            isSpeaking = !isSpeaking;
+            if (isSpeaking && duration > 0) {
+                clearTimeout(speechTimer);
+                speechTimer = setTimeout(() => {
+                    isSpeaking = false;
+                }, duration);
+            }
+        }
+
+        // External Message Bridge (Window postMessage / Socket Webhook)
+        window.addEventListener('message', (event) => {
+            const data = event.data;
+            if (!data) return;
+            if (data.action === 'expression' || data.expression) {
+                setExpression(data.expression || data.action, data.mood);
+            }
+            if (data.action === 'speak') {
+                isSpeaking = true;
+                if (data.duration) {
+                    clearTimeout(speechTimer);
+                    speechTimer = setTimeout(() => { isSpeaking = false; }, data.duration);
+                }
+            } else if (data.action === 'stop_speaking') {
+                isSpeaking = false;
+            }
+        });
+
+        // Check URL Query Parameters for instant setup
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('expr')) setExpression(urlParams.get('expr'));
+        if (urlParams.has('speak')) isSpeaking = urlParams.get('speak') === 'true';
+
+        // Procedural 3D Anime Avatar Renderer
+        function drawAvatar(timestamp) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Time and Interpolation
+            breathTime += 0.035;
+            const breathOffset = Math.sin(breathTime) * 4;
+            const breathScale = 1 + Math.sin(breathTime) * 0.008;
+
+            // Smooth Look-around Interpolation
+            currentLookX += (targetLookX - currentLookX) * 0.08;
+            currentLookY += (targetLookY - currentLookY) * 0.08;
+
+            // Blink Timing logic
+            if (!isBlinking && timestamp - lastBlinkTime > nextBlinkInterval) {
+                isBlinking = true;
+                lastBlinkTime = timestamp;
+                nextBlinkInterval = 2500 + Math.random() * 4000;
+            }
+            if (isBlinking) {
+                blinkProgress += 0.22;
+                if (blinkProgress >= 1) {
+                    blinkProgress = 0;
+                    isBlinking = false;
+                }
+            }
+
+            // Mouth speech simulation
+            if (isSpeaking) {
+                mouthOpen = (Math.sin(timestamp * 0.02) + 1) * 0.45;
+                mouthWidth = 0.4 + Math.cos(timestamp * 0.015) * 0.2;
+            } else {
+                mouthOpen += (0 - mouthOpen) * 0.2;
+                mouthWidth += (0.5 - mouthWidth) * 0.2;
+            }
+
+            const centerX = canvas.width / 2;
+            const centerY = 370 + breathOffset;
+            const palette = MOOD_PALETTES[expression] || MOOD_PALETTES.neutral;
+
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.scale(breathScale, breathScale);
+
+            // Head Tilt and Offset
+            const headTilt = currentLookX * 0.08;
+            const headOffX = currentLookX * 14;
+            const headOffY = currentLookY * 8;
+
+            // 1. Cyber Shoulder Base & Torso (Cyber Uniform / Maid Collar)
+            ctx.save();
+            // Shoulders
+            ctx.fillStyle = "#0c101d";
+            ctx.strokeStyle = palette.glow;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(-110, 200);
+            ctx.bezierCurveTo(-70, 150, -40, 140, 0, 140);
+            ctx.bezierCurveTo(40, 140, 70, 150, 110, 200);
+            ctx.lineTo(130, 280);
+            ctx.lineTo(-130, 280);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Holographic Cyber Tie / Core
+            ctx.fillStyle = palette.accent;
+            ctx.beginPath();
+            ctx.moveTo(-12, 145);
+            ctx.lineTo(12, 145);
+            ctx.lineTo(8, 220);
+            ctx.lineTo(0, 235);
+            ctx.lineTo(-8, 220);
+            ctx.closePath();
+            ctx.shadowColor = palette.accent;
+            ctx.shadowBlur = 12;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.restore();
+
+            // 2. Neck
+            ctx.save();
+            ctx.translate(headOffX * 0.3, headOffY * 0.3);
+            ctx.fillStyle = "#fbe7dd";
+            ctx.beginPath();
+            ctx.moveTo(-22, 90);
+            ctx.lineTo(22, 90);
+            ctx.lineTo(26, 145);
+            ctx.lineTo(-26, 145);
+            ctx.closePath();
+            ctx.fill();
+            // Neck shadow
+            ctx.fillStyle = "rgba(220, 170, 160, 0.4)";
+            ctx.beginPath();
+            ctx.moveTo(-22, 90);
+            ctx.lineTo(22, 90);
+            ctx.lineTo(18, 115);
+            ctx.lineTo(-18, 115);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 3. Head & Face with 3D Tilt
+            ctx.save();
+            ctx.translate(headOffX, headOffY);
+            ctx.rotate(headTilt);
+
+            // Back Hair (Flowing anime twintails / locks)
+            ctx.fillStyle = "#1e2238";
+            ctx.strokeStyle = palette.accent;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, -20, 115, Math.PI, 0, false);
+            ctx.bezierCurveTo(120, 50, 130, 140, 80, 190);
+            ctx.bezierCurveTo(70, 100, 50, 80, 0, 70);
+            ctx.bezierCurveTo(-50, 80, -70, 100, -80, 190);
+            ctx.bezierCurveTo(-130, 140, -120, 50, 0, -20);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Face Mesh (Anime V-line Chin)
+            ctx.fillStyle = "#fff1eb";
+            ctx.strokeStyle = "#edd5cb";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-82, -20);
+            ctx.bezierCurveTo(-82, 45, -50, 95, 0, 112);
+            ctx.bezierCurveTo(50, 95, 82, 45, 82, -20);
+            ctx.bezierCurveTo(82, -85, -82, -85, -82, -20);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Cheeks Blush
+            const blushAlpha = palette.blush;
+            ctx.fillStyle = `rgba(255, 95, 130, ${blushAlpha})`;
+            ctx.beginPath();
+            ctx.ellipse(-52, 32, 18, 9, 0.15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(52, 32, 18, 9, -0.15, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Eyes (Left & Right)
+            const eyeSpacing = 42;
+            const eyeY = 12;
+            const eyeGazeX = currentLookX * 6;
+            const eyeGazeY = currentLookY * 4;
+
+            [-1, 1].forEach((side) => {
+                const eyeX = side * eyeSpacing;
+
+                ctx.save();
+                ctx.translate(eyeX, eyeY);
+
+                // Eye Sclera (White background)
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 22, 18, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Blink Masking (Clipped eyelid)
+                let blinkScale = 1 - (isBlinking ? Math.sin(blinkProgress * Math.PI) : 0);
+                if (expression === "happy") blinkScale = 0.35;
+                if (expression === "smug" && side === 1) blinkScale = 0.55;
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 22, 18 * blinkScale, 0, 0, Math.PI * 2);
+                ctx.clip();
+
+                // Iris Gradient
+                const irisGrad = ctx.createRadialGradient(eyeGazeX, eyeGazeY, 2, eyeGazeX, eyeGazeY, 16);
+                irisGrad.addColorStop(0, "#ffffff");
+                irisGrad.addColorStop(0.2, palette.eye);
+                irisGrad.addColorStop(0.7, "#0d1b3e");
+                irisGrad.addColorStop(1, "#050914");
+
+                ctx.fillStyle = irisGrad;
+                ctx.beginPath();
+                ctx.ellipse(eyeGazeX, eyeGazeY, 14, 15, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Pupil highlight reflection
+                ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+                ctx.beginPath();
+                ctx.arc(eyeGazeX - 4, eyeGazeY - 4, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(eyeGazeX + 5, eyeGazeY + 4, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore(); // End clip
+
+                // Eyelash & Lid line
+                ctx.strokeStyle = "#1b1828";
+                ctx.lineWidth = 3.2;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                if (expression === "happy") {
+                    ctx.arc(0, 2, 18, 1.1 * Math.PI, 1.9 * Math.PI);
+                } else {
+                    ctx.moveTo(-20, -5 * blinkScale);
+                    ctx.bezierCurveTo(-10, -16 * blinkScale, 10, -16 * blinkScale, 20, -4 * blinkScale);
+                }
+                ctx.stroke();
+
+                // Eyebrows (Dynamic based on expression)
+                ctx.lineWidth = 2.2;
+                ctx.strokeStyle = "#252b48";
+                ctx.beginPath();
+                let browY = -24;
+                if (expression === "thinking") browY = side === 1 ? -28 : -22;
+                if (expression === "annoyed") browY = -18;
+                if (expression === "flustered") browY = -26;
+
+                let browCurve = expression === "annoyed" ? side * 6 : 0;
+                ctx.moveTo(-18, browY + browCurve);
+                ctx.bezierCurveTo(-5, browY - 6, 8, browY - 6, 18, browY - browCurve);
+                ctx.stroke();
+
+                ctx.restore();
+            });
+
+            // Nose (Minimal anime dot)
+            ctx.fillStyle = "rgba(180, 130, 120, 0.65)";
+            ctx.beginPath();
+            ctx.arc(currentLookX * 3, 40, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Mouth (Morphs with expressions and speech)
+            ctx.save();
+            ctx.translate(currentLookX * 2, 65);
+            ctx.fillStyle = "#d44b68";
+            ctx.strokeStyle = "#401822";
+            ctx.lineWidth = 2;
+
+            if (isSpeaking && mouthOpen > 0.05) {
+                // Open speaking mouth
+                ctx.beginPath();
+                const mw = 16 * mouthWidth;
+                const mh = 14 * mouthOpen;
+                ctx.ellipse(0, 0, mw, mh, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                // Teeth hint
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(-mw * 0.6, -mh * 0.8, mw * 1.2, mh * 0.45);
+            } else {
+                // Static expressive mouth
+                ctx.beginPath();
+                if (expression === "happy") {
+                    ctx.arc(0, -4, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+                } else if (expression === "smug") {
+                    ctx.moveTo(-10, 2);
+                    ctx.bezierCurveTo(-2, 0, 8, -4, 14, -6);
+                } else if (expression === "annoyed") {
+                    ctx.arc(0, 8, 10, 1.15 * Math.PI, 1.85 * Math.PI);
+                } else if (expression === "flustered") {
+                    ctx.moveTo(-12, 0);
+                    ctx.bezierCurveTo(-4, -4, 4, 4, 12, 0);
+                } else {
+                    // Neutral slight pleasant curve
+                    ctx.moveTo(-9, 0);
+                    ctx.bezierCurveTo(-3, 2, 3, 2, 9, 0);
+                }
+                ctx.stroke();
+            }
+            ctx.restore();
+
+            // Front Anime Bangs & Hair Strands
+            ctx.fillStyle = "#272c48";
+            ctx.strokeStyle = palette.glow;
+            ctx.lineWidth = 1.4;
+
+            ctx.beginPath();
+            // Left bang
+            ctx.moveTo(-82, -20);
+            ctx.bezierCurveTo(-75, 20, -65, 50, -55, 75);
+            ctx.bezierCurveTo(-50, 40, -45, -20, -35, -45);
+            // Center bang
+            ctx.bezierCurveTo(-25, 10, -10, 45, 0, 60);
+            ctx.bezierCurveTo(10, 45, 25, 10, 35, -45);
+            // Right bang
+            ctx.bezierCurveTo(45, -20, 50, 40, 55, 75);
+            ctx.bezierCurveTo(65, 50, 75, 20, 82, -20);
+            // Hair crown
+            ctx.bezierCurveTo(70, -95, -70, -95, -82, -20);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Cyber Headband / Neural Interface Pins
+            ctx.fillStyle = palette.glow;
+            ctx.shadowColor = palette.glow;
+            ctx.shadowBlur = 10;
+            ctx.fillRect(-85, -15, 6, 20);
+            ctx.fillRect(79, -15, 6, 20);
+            ctx.shadowBlur = 0;
+
+            ctx.restore(); // End head
+            ctx.restore(); // End global avatar
+
+            requestAnimationFrame(drawAvatar);
+        }
+
+        // Start render loop
+        requestAnimationFrame(drawAvatar);
+    </script>
+</body>
+</html>

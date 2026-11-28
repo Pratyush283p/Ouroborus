@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Holographic HUD Orb | Ouroborus Companion</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: transparent;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            user-select: none;
+        }
+
+        #hudContainer {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .status-badge {
+            position: absolute;
+            bottom: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            color: #00f2fe;
+            text-shadow: 0 0 10px rgba(0, 242, 254, 0.8);
+            opacity: 0.85;
+            transition: color 0.3s, text-shadow 0.3s;
+        }
+
+        /* Ambient Outer Ring */
+        .ambient-glow {
+            position: absolute;
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 242, 254, 0.25) 0%, rgba(157, 78, 221, 0.15) 50%, transparent 70%);
+            filter: blur(25px);
+            animation: pulseGlow 4s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulseGlow {
+            0% { transform: scale(0.9); opacity: 0.4; }
+            100% { transform: scale(1.15); opacity: 0.8; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hudContainer">
+        <div class="ambient-glow" id="ambientGlow"></div>
+        <canvas id="orbCanvas" width="560" height="560"></canvas>
+        <div class="status-badge" id="statusBadge">AVA • STANDING BY</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('orbCanvas');
+        const ctx = canvas.getContext('2d');
+        const badge = document.getElementById('statusBadge');
+        const ambientGlow = document.getElementById('ambientGlow');
+
+        let state = "idle"; // idle | thinking | speaking
+        let angleX = 0;
+        let angleY = 0;
+        let angleZ = 0;
+        let pulsePhase = 0;
+        let waveform = Array(32).fill(0);
+
+        // Particle core
+        const PARTICLE_COUNT = 75;
+        const particles = [];
+        for (let i = 0; i < PARTICLE_COUNT; i++) {
+            particles.push({
+                x: (Math.random() - 0.5) * 120,
+                y: (Math.random() - 0.5) * 120,
+                z: (Math.random() - 0.5) * 120,
+                size: Math.random() * 2.5 + 1.2,
+                speedX: (Math.random() - 0.5) * 0.4,
+                speedY: (Math.random() - 0.5) * 0.4,
+                speedZ: (Math.random() - 0.5) * 0.4,
+            });
+        }
+
+        function project(x, y, z, cx, cy, fov) {
+            const scale = fov / (fov + z);
+            return {
+                x: cx + x * scale,
+                y: cy + y * scale,
+                scale: scale
+            };
+        }
+
+        function rotateX(y, z, angle) {
+            const rad = angle * Math.PI / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            return { y: y * cos - z * sin, z: z * cos + y * sin };
+        }
+
+        function rotateY(x, z, angle) {
+            const rad = angle * Math.PI / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            return { x: x * cos + z * sin, z: z * cos - x * sin };
+        }
+
+        function rotateZ(x, y, angle) {
+            const rad = angle * Math.PI / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+            return { x: x * cos - y * sin, y: y * cos + x * sin };
+        }
+
+        function drawWireRing(cx, cy, radius, rotX, rotY, rotZ, color, lineWidth = 1.5, segments = 48) {
+            ctx.beginPath();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 10;
+
+            let first = true;
+            for (let i = 0; i <= segments; i++) {
+                const theta = (i / segments) * Math.PI * 2;
+                let x = Math.cos(theta) * radius;
+                let y = Math.sin(theta) * radius;
+                let z = 0;
+
+                let r = rotateX(y, z, rotX);
+                y = r.y; z = r.z;
+                r = rotateY(x, z, rotY);
+                x = r.x; z = r.z;
+                r = rotateZ(x, y, rotZ);
+                x = r.x; y = r.y;
+
+                const p = project(x, y, z, cx, cy, 380);
+                if (first) {
+                    ctx.moveTo(p.x, p.y);
+                    first = false;
+                } else {
+                    ctx.lineTo(p.x, p.y);
+                }
+            }
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            // Speed parameters based on state
+            let speedMult = 1.0;
+            let themeColor = "rgba(0, 242, 254, 0.85)";
+            let secondaryColor = "rgba(157, 78, 221, 0.75)";
+
+            if (state === "thinking") {
+                speedMult = 2.4;
+                themeColor = "rgba(255, 189, 46, 0.9)";
+                secondaryColor = "rgba(255, 95, 86, 0.8)";
+            } else if (state === "speaking") {
+                speedMult = 1.8;
+                themeColor = "rgba(0, 230, 118, 0.95)";
+                secondaryColor = "rgba(0, 242, 254, 0.8)";
+            }
+
+            angleX += 0.8 * speedMult;
+            angleY += 1.2 * speedMult;
+            angleZ += 0.6 * speedMult;
+            pulsePhase += 0.04 * speedMult;
+
+            const pulseRadius = Math.sin(pulsePhase) * 6;
+
+            // 1. Draw Core Particles
+            ctx.fillStyle = themeColor;
+            for (let p of particles) {
+                p.x += p.speedX * speedMult;
+                p.y += p.speedY * speedMult;
+                p.z += p.speedZ * speedMult;
+
+                if (Math.abs(p.x) > 60) p.speedX *= -1;
+                if (Math.abs(p.y) > 60) p.speedY *= -1;
+                if (Math.abs(p.z) > 60) p.speedZ *= -1;
+
+                let r = rotateY(p.x, p.z, angleY * 0.5);
+                let x = r.x; let z = r.z;
+                r = rotateX(p.y, z, angleX * 0.5);
+                let y = r.y; z = r.z;
+
+                const proj = project(x, y, z, cx, cy, 380);
+                const alpha = Math.max(0.1, (z + 60) / 120);
+
+                ctx.beginPath();
+                ctx.arc(proj.x, proj.y, p.size * proj.scale, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(0, 242, 254, ${alpha})`;
+                ctx.fill();
+            }
+
+            // 2. Gyroscope Rings (3-axis holographic HUD)
+            drawWireRing(cx, cy, 110 + pulseRadius, angleX, angleY, 0, themeColor, 2.0);
+            drawWireRing(cx, cy, 100 - pulseRadius, -angleY, angleX, 45, secondaryColor, 1.5);
+            drawWireRing(cx, cy, 85, angleZ, -angleX, angleY, "rgba(255, 255, 255, 0.65)", 1.0);
+
+            // 3. Central Energy Node
+            const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 35 + pulseRadius);
+            grad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+            grad.addColorStop(0.3, themeColor);
+            grad.addColorStop(1, "transparent");
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, 35 + pulseRadius, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            requestAnimationFrame(render);
+        }
+
+        // External API for QML / IPC control
+        window.setCompanionState = function(newState, text = "") {
+            state = newState;
+            if (state === "speaking") {
+                badge.innerText = "AVA • SPEAKING";
+                badge.style.color = "#00e676";
+                ambientGlow.style.background = "radial-gradient(circle, rgba(0, 230, 118, 0.35) 0%, transparent 70%)";
+            } else if (state === "thinking") {
+                badge.innerText = "AVA • PROCESSING";
+                badge.style.color = "#ffbd2e";
+                ambientGlow.style.background = "radial-gradient(circle, rgba(255, 189, 46, 0.35) 0%, transparent 70%)";
+            } else {
+                badge.innerText = "AVA • STANDING BY";
+                badge.style.color = "#00f2fe";
+                ambientGlow.style.background = "radial-gradient(circle, rgba(0, 242, 254, 0.25) 0%, transparent 70%)";
+            }
+        };
+
+        render();
+    </script>
+</body>
+</html>
