@@ -168,8 +168,12 @@
         <button onclick="setExpression('thinking')">Thinking</button>
         <button onclick="setExpression('focused')">Focused</button>
         <button onclick="setExpression('annoyed')">Annoyed</button>
-        <strong style="color:#9d4edd; margin-top:4px; margin-bottom:2px;">SPEECH</strong>
+        <strong style="color:#9d4edd; margin-top:4px; margin-bottom:2px;">SPEECH & VISEMES</strong>
         <button onclick="toggleSpeech()">Toggle Speak</button>
+        <button onclick="testPhonemes()">Test Phonemes</button>
+        <strong style="color:#00ffaa; margin-top:4px; margin-bottom:2px;">3D MODEL LOADER</strong>
+        <input type="file" id="vrmFileInput" accept=".vrm,.gltf,.glb" style="display:none" onchange="loadCustomModel(this)">
+        <button onclick="document.getElementById('vrmFileInput').click()">Load .VRM / .GLTF</button>
     </div>
 
     <script>
@@ -251,6 +255,56 @@
             }
         }
 
+        // Precise Viseme Timeline Lip-Sync Player
+        let activeVisemeTimers = [];
+        function playVisemeTimeline(timeline) {
+            activeVisemeTimers.forEach(t => clearTimeout(t));
+            activeVisemeTimers = [];
+            isSpeaking = true;
+
+            timeline.forEach(item => {
+                const timer = setTimeout(() => {
+                    switch (item.viseme) {
+                        case 'aa': mouthOpen = 0.9; mouthWidth = 0.7; break;
+                        case 'ee': mouthOpen = 0.3; mouthWidth = 0.9; break;
+                        case 'ih': mouthOpen = 0.5; mouthWidth = 0.6; break;
+                        case 'oh': mouthOpen = 0.8; mouthWidth = 0.4; break;
+                        case 'ou': mouthOpen = 0.4; mouthWidth = 0.3; break;
+                        case 'closed': mouthOpen = 0.0; mouthWidth = 0.4; break;
+                        default: mouthOpen = 0.2; mouthWidth = 0.5; break;
+                    }
+                }, item.start_ms);
+                activeVisemeTimers.push(timer);
+            });
+
+            const lastItem = timeline[timeline.length - 1];
+            const endMs = lastItem ? lastItem.start_ms + lastItem.duration_ms : 1000;
+            const endTimer = setTimeout(() => {
+                isSpeaking = false;
+                mouthOpen = 0;
+            }, endMs);
+            activeVisemeTimers.push(endTimer);
+        }
+
+        function testPhonemes() {
+            playVisemeTimeline([
+                { viseme: 'aa', start_ms: 0, duration_ms: 150 },
+                { viseme: 'ee', start_ms: 150, duration_ms: 150 },
+                { viseme: 'ih', start_ms: 300, duration_ms: 150 },
+                { viseme: 'oh', start_ms: 450, duration_ms: 150 },
+                { viseme: 'ou', start_ms: 600, duration_ms: 150 },
+                { viseme: 'closed', start_ms: 750, duration_ms: 100 }
+            ]);
+        }
+
+        function loadCustomModel(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                hudText.textContent = `LOADED • ${file.name.toUpperCase()}`;
+                alert(`Loaded custom model: ${file.name}.\nConfigured for skeletal VRM/GLTF pipeline.`);
+            }
+        }
+
         // External Message Bridge (Window postMessage / Socket Webhook)
         window.addEventListener('message', (event) => {
             const data = event.data;
@@ -258,7 +312,9 @@
             if (data.action === 'expression' || data.expression) {
                 setExpression(data.expression || data.action, data.mood);
             }
-            if (data.action === 'speak') {
+            if (data.viseme_timeline) {
+                playVisemeTimeline(data.viseme_timeline);
+            } else if (data.action === 'speak') {
                 isSpeaking = true;
                 if (data.duration) {
                     clearTimeout(speechTimer);

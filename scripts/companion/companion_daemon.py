@@ -14,6 +14,7 @@ Features:
 """
 
 import os
+import re
 import sys
 import json
 import time
@@ -30,9 +31,10 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 try:
     from personality_engine import PersonalityEngine
+    from voice_engine import VoiceEngine
 except ImportError:
-    # Fallback if imported from another path
     from scripts.companion.personality_engine import PersonalityEngine
+    from scripts.companion.voice_engine import VoiceEngine
 
 SOCKET_PATH = "/tmp/ouroborus_companion.sock"
 SCREENSHOT_PATH = "/tmp/companion_screen.jpg"
@@ -115,6 +117,39 @@ class AgenticTools:
             return None
 
     @staticmethod
+    def media_control(action):
+        """Control MPRIS media players (play, pause, next, previous, status, track)."""
+        action = action.lower().strip()
+        cmd_map = {
+            "play": ["playerctl", "play"],
+            "pause": ["playerctl", "pause"],
+            "play-pause": ["playerctl", "play-pause"],
+            "toggle": ["playerctl", "play-pause"],
+            "next": ["playerctl", "next"],
+            "prev": ["playerctl", "previous"],
+            "previous": ["playerctl", "previous"],
+            "status": ["playerctl", "status"],
+            "track": ["playerctl", "metadata", "--format", "{{artist}} - {{title}}"]
+        }
+        cmd = cmd_map.get(action, ["playerctl", action])
+        try:
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+            if res.returncode == 0:
+                return res.stdout.strip() or "ok"
+            return res.stderr.strip() or "No active media player found."
+        except Exception as e:
+            return f"error: {e}"
+
+    @staticmethod
+    def launch_app(app_cmd):
+        """Launch desktop application via hyprctl dispatch exec."""
+        try:
+            res = subprocess.run(["hyprctl", "dispatch", "exec", app_cmd], stdout=subprocess.PIPE, text=True, check=False)
+            return res.stdout.strip() or f"Launched {app_cmd}"
+        except Exception as e:
+            return f"error: {e}"
+
+    @staticmethod
     def web_search(query):
         """Simple duckduckgo HTML search summary."""
         try:
@@ -122,8 +157,6 @@ class AgenticTools:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"})
             with urllib.request.urlopen(req, timeout=8) as response:
                 html = response.read().decode("utf-8", errors="ignore")
-                # Extract snippets
-                import re
                 snippets = re.findall(r'<a class="result__snippet[^>]*>(.*?)</a>', html)
                 cleaned = [re.sub(r'<[^>]+>', '', s).strip() for s in snippets[:3]]
                 return "\n".join(cleaned) if cleaned else "No immediate web results found."
@@ -135,6 +168,7 @@ class CompanionDaemon:
     def __init__(self):
         self.personality = PersonalityEngine()
         self.tools = AgenticTools()
+        self.voice = VoiceEngine()
         self.running = False
 
     def get_api_key(self):
@@ -154,7 +188,6 @@ class CompanionDaemon:
 
     def process_tool_calls(self, text):
         """Parse simulated or native tool calls inside brackets."""
-        # e.g. [TOOL:hyprctl dispatch workspace 2] or [TOOL:telemetry]
         tool_results = []
         if "[TOOL:telemetry]" in text:
             stats = self.tools.get_system_telemetry()
@@ -165,6 +198,27 @@ class CompanionDaemon:
             path = self.tools.capture_screen()
             tool_results.append(f"Screen captured at {path}")
             text = text.replace("[TOOL:screenshot]", "")
+
+        # Media Control matches
+        media_matches = re.findall(r'\[TOOL:media:([^\]]+)\]', text)
+        for m in media_matches:
+            res = self.tools.media_control(m)
+            tool_results.append(f"Media ({m}): {res}")
+            text = text.replace(f"[TOOL:media:{m}]", "")
+
+        # Hyprland dispatcher matches
+        hypr_matches = re.findall(r'\[TOOL:hypr:([^\]]+)\]', text)
+        for h in hypr_matches:
+            res = self.tools.hypr_dispatch(h)
+            tool_results.append(f"Hyprland ({h}): {res}")
+            text = text.replace(f"[TOOL:hypr:{h}]", "")
+
+        # App launcher matches
+        launch_matches = re.findall(r'\[TOOL:launch:([^\]]+)\]', text)
+        for l in launch_matches:
+            res = self.tools.launch_app(l)
+            tool_results.append(f"App ({l}): {res}")
+            text = text.replace(f"[TOOL:launch:{l}]", "")
 
         return text.strip(), tool_results
 
@@ -182,21 +236,17 @@ class CompanionDaemon:
         }
 
         expr = expressions.get(mood.lower(), {"blendshape": "neutral", "intensity": 0.0})
-
-        # Rough speech visemes for mouth movement
-        words = len(text.split())
-        viseme_sequence = []
-        for i in range(min(12, max(3, words))):
-            viseme_sequence.append(["aa", "ih", "ou", "ee", "oh"][i % 5])
+        visemes = self.voice.text_to_visemes(text)
 
         return {
             "blendshape": expr["blendshape"],
             "intensity": expr["intensity"],
-            "visemes": viseme_sequence,
+            "visemes": [v["viseme"] for v in visemes[:24]],
+            "viseme_timeline": visemes[:40],
             "blink": True
         }
 
-    def chat(self, user_message):
+    def chat(self, user_message, speak: bool = False):
         """Process user message and return structured response."""
         # Update emotional matrix
         self.personality.evaluate_interaction(user_message)
@@ -208,11 +258,29 @@ class CompanionDaemon:
         system_context = f"\n[Live System Telemetry: RAM {telemetry.get('ram_used_gb', 0)}GB / {telemetry.get('ram_total_gb', 0)}GB ({telemetry.get('ram_percent', 0)}%), CPU Temp: {telemetry.get('cpu_temp_c', 'N/A')}°C]\n"
 
         full_prompt = system_prompt + system_context
-
         reply_text = ""
 
-        # Call Gemini API if key is available
-        if api_key:
+        # Intent heuristic detection for offline agentic actions
+        lower_msg = user_message.lower()
+        if any(w in lower_msg for w in ["pause music", "pause song", "stop music"]):
+            reply_text = f"Paused playback for you, Master. [TOOL:media:pause]"
+        elif any(w in lower_msg for w in ["play music", "resume music", "play song"]):
+            reply_text = f"Resumed media playback. [TOOL:media:play]"
+        elif any(w in lower_msg for w in ["next track", "next song", "skip track", "skip song"]):
+            reply_text = f"Skipping to the next track. [TOOL:media:next]"
+        elif any(w in lower_msg for w in ["what song", "what's playing", "current track"]):
+            track = self.tools.media_control("track")
+            reply_text = f"Currently playing: {track}."
+        elif "workspace" in lower_msg:
+            # Check for workspace number
+            ws_num = re.search(r'workspace\s+(\d+)', lower_msg)
+            if ws_num:
+                reply_text = f"Switching to workspace {ws_num.group(1)}. [TOOL:hypr:workspace {ws_num.group(1)}]"
+        elif any(w in lower_msg for w in ["look at screen", "inspect screen", "what's on my screen", "screen vision"]):
+            reply_text = "I've taken a snapshot of your screen. [TOOL:screenshot]"
+
+        # Call Gemini API if key is available and no direct offline tool intent intercepted
+        if not reply_text and api_key:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
                 payload = {
@@ -235,7 +303,7 @@ class CompanionDaemon:
             except Exception as e:
                 # Graceful offline response with personality
                 reply_text = f"Hmph... Network hiccup. Can't reach the cloud right now, but I'm right here. ({e})"
-        else:
+        elif not reply_text:
             # Offline witty responses based on current mood
             mood = self.personality.state["mood"]
             name = self.personality.state["name"]
@@ -254,6 +322,11 @@ class CompanionDaemon:
         clean_text, tools_used = self.process_tool_calls(reply_text)
         expression = self.compute_expression(self.personality.state["mood"], clean_text)
 
+        # Trigger speech audio synthesis if requested
+        speech_result = None
+        if speak:
+            speech_result = self.voice.speak(clean_text, non_blocking=True)
+
         return {
             "speaker": self.personality.state["name"],
             "reply": clean_text,
@@ -262,6 +335,7 @@ class CompanionDaemon:
             "affection": self.personality.state["affection"],
             "patience": self.personality.state["patience"],
             "expression": expression,
+            "speech": speech_result,
             "tools_used": tools_used,
             "timestamp": datetime.now().isoformat()
         }
@@ -319,8 +393,12 @@ if __name__ == "__main__":
     daemon = CompanionDaemon()
     if len(sys.argv) > 1:
         cmd = sys.argv[1]
-        if cmd == "chat" and len(sys.argv) > 2:
-            result = daemon.chat(" ".join(sys.argv[2:]))
+        should_speak = "--speak" in sys.argv or "-s" in sys.argv
+        args = [a for a in sys.argv[2:] if a not in ("--speak", "-s")]
+
+        if cmd == "chat":
+            msg = " ".join(args) if args else "Hello Ava"
+            result = daemon.chat(msg, speak=should_speak)
             print(json.dumps(result, indent=2))
         elif cmd == "server":
             daemon.start_socket_server()
@@ -328,7 +406,11 @@ if __name__ == "__main__":
             print(json.dumps(daemon.personality.state, indent=2))
         elif cmd == "telemetry":
             print(json.dumps(daemon.tools.get_system_telemetry(), indent=2))
+        elif cmd == "speak":
+            msg = " ".join(args) if args else "Greetings Master."
+            res = daemon.voice.speak(msg, non_blocking=False)
+            print(json.dumps(res, indent=2))
         else:
-            print(f"Usage: companion_daemon.py [chat <msg> | server | status | telemetry]")
+            print(f"Usage: companion_daemon.py [chat <msg> [--speak] | server | status | telemetry | speak <msg>]")
     else:
         print(json.dumps(daemon.chat("Hello Ava"), indent=2))

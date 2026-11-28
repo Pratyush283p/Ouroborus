@@ -128,6 +128,10 @@ case "${1:-}" in
         shift
         send_chat "$@"
         ;;
+    speak)
+        shift
+        "$PYTHON_BIN" "$SCRIPT_DIR/voice_engine.py" "$*"
+        ;;
     orb)
         echo -e "${CYAN}[*] Opening 3D Holographic Gyroscope Orb...${NC}"
         xdg-open "$SCRIPT_DIR/companion_orb.html" >/dev/null 2>&1 &
@@ -153,17 +157,13 @@ case "${1:-}" in
         echo -e "${GREEN}[✓] State reset to pristine butler baseline.${NC}"
         ;;
     test)
-        echo -e "${CYAN}${BOLD}[*] Running Diagnostic Suite...${NC}"
-        echo -e "${BOLD}1. Testing Personality Engine:${NC}"
-        "$PYTHON_BIN" "$SCRIPT_DIR/personality_engine.py" >/dev/null && echo -e "   ${GREEN}PASS${NC}" || echo -e "   ${RED}FAIL${NC}"
-        echo -e "${BOLD}2. Testing Daemon Tool Suite:${NC}"
-        "$PYTHON_BIN" "$SCRIPT_DIR/companion_daemon.py" telemetry >/dev/null && echo -e "   ${GREEN}PASS${NC}" || echo -e "   ${RED}FAIL${NC}"
-        echo -e "${BOLD}3. Testing Standalone Chat Processing:${NC}"
-        "$PYTHON_BIN" "$SCRIPT_DIR/companion_daemon.py" chat "System diagnostic ping" >/dev/null && echo -e "   ${GREEN}PASS${NC}" || echo -e "   ${RED}FAIL${NC}"
-        echo -e "${BOLD}4. Checking Visual Files:${NC}"
+        echo -e "${CYAN}${BOLD}[*] Running Comprehensive Companion Test Suite...${NC}"
+        "$PYTHON_BIN" "$SCRIPT_DIR/test_companion.py"
+        echo -e "\n${BOLD}Visual Components Audit:${NC}"
         [[ -f "$SCRIPT_DIR/companion_orb.html" ]] && echo -e "   companion_orb.html:    ${GREEN}PRESENT${NC}" || echo -e "   companion_orb.html:    ${RED}MISSING${NC}"
         [[ -f "$SCRIPT_DIR/companion_avatar.html" ]] && echo -e "   companion_avatar.html: ${GREEN}PRESENT${NC}" || echo -e "   companion_avatar.html: ${RED}MISSING${NC}"
         [[ -f "$SCRIPT_DIR/companion_view.qml" ]] && echo -e "   companion_view.qml:    ${GREEN}PRESENT${NC}" || echo -e "   companion_view.qml:    ${RED}MISSING${NC}"
+        [[ -f "$SCRIPT_DIR/CompanionSettings.qml" ]] && echo -e "   CompanionSettings.qml: ${GREEN}PRESENT${NC}" || echo -e "   CompanionSettings.qml: ${RED}MISSING${NC}"
         echo -e "${GREEN}${BOLD}[✓] Diagnostics completed.${NC}"
         ;;
     *)

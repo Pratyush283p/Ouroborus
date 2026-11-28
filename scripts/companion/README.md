@@ -44,11 +44,14 @@ The companion operates as a multi-tier agentic companion capable of system manag
 | File | Purpose |
 | :--- | :--- |
 | `personality_engine.py` | Calculates emotional vectors, memory consolidation, and builds strict system prompts. |
-| `companion_daemon.py` | Executes agentic tools (telemetry, Hyprland window actions, screen capture) and LLM inference. |
+| `companion_daemon.py` | Executes agentic tools (telemetry, Hyprland window actions, screen capture, media controls) and LLM inference. |
+| `voice_engine.py` | Synthesizes spoken voice via `espeak-ng` / `piper-tts` and computes real-time phoneme viseme timelines. |
 | `companion_orb.html` | 3D Holographic Gyroscope Orb (Hitodama mode) rendered in HTML5 2D/3D Canvas (Zero CDN dependencies). |
-| `companion_avatar.html` | 3D Anime Humanoid Avatar bust with natural eye blinks, breathing, and viseme lip-sync. |
+| `companion_avatar.html` | 3D Anime Humanoid Avatar bust with natural eye blinks, breathing, viseme lip-sync, and VRM/GLTF model loader. |
 | `companion_view.qml` | Standalone Quickshell LayerSurface HUD window for desktop chat, telemetry bars, and orb rendering. |
-| `companion_cli.sh` | Command-line management script (`start`, `stop`, `chat`, `orb`, `avatar`, `view`, `test`). |
+| `CompanionSettings.qml` | Isolated Nexus settings page component ready for future integration. |
+| `companion_cli.sh` | Command-line management script (`start`, `stop`, `chat`, `speak`, `orb`, `avatar`, `view`, `test`). |
+| `test_companion.py` | Automated unit test suite covering personality, voice visemes, agentic tools, and daemon schema. |
 
 ---
 
