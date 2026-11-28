@@ -149,13 +149,6 @@ QtObject {
             description: Tr.tr("Antigravity models, endpoints, system instructions"),
             category: "system"
         },
-        {
-            key: "companion",
-            label: Tr.tr("Ava Companion"),
-            icon: "smart_toy",
-            description: Tr.tr("Agentic butler, emotional matrix, 3D avatar & vision"),
-            category: "system"
-        },
 
         // About
         {

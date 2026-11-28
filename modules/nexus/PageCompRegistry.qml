@@ -321,13 +321,6 @@ QtObject {
                 }
             }
         },
-        Component {
-            StackPage {
-                Component {
-                    CompanionSettings {}
-                }
-            }
-        },
 
         // About
         Component {

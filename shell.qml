@@ -17,7 +17,6 @@ import "modules/polkit"
 import "modules/todopopout"
 import "modules/notepadpopout"
 import "modules/aichatpopout"
-import "modules/companion"
 import "modules/lock"
 import QtQuick
 import Quickshell
@@ -74,7 +73,6 @@ ShellRoot {
     TodoPopout {}
     NotepadPopout {}
     AiChatPopout {}
-    Companion {}
     Lock {
         id: lock
     }

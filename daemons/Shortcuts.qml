@@ -38,19 +38,9 @@ Scope {
     CustomShortcut {
         // qmllint enable unresolved-type
         name: "hitodama"
-        description: "Toggle AI companion (respects active mode: Normal or Graphical)"
+        description: "Toggle Hitodama AI companion voice in Notch"
         onPressed: {
-            CompanionState.trigger();
-        }
-    }
-
-    // qmllint disable unresolved-type
-    CustomShortcut {
-        // qmllint enable unresolved-type
-        name: "companionToggleMode"
-        description: "Toggle AI companion mode between Normal (Notch) and Graphical (Ava)"
-        onPressed: {
-            CompanionState.toggleAiMode();
+            NotchIsland.toggleVoice();
         }
     }
 
@@ -530,54 +520,18 @@ Scope {
 
     IpcHandler {
         function toggle(): void {
-            CompanionState.trigger();
+            NotchIsland.toggleVoice();
         }
 
         function listen(): void {
-            if (CompanionState.aiMode === "graphical") {
-                CompanionState.open();
-            } else {
-                NotchIsland.startVoice();
-            }
+            NotchIsland.startVoice();
         }
 
         function stop(): void {
-            if (CompanionState.aiMode === "graphical") {
-                CompanionState.close();
-            } else {
-                NotchIsland.stopVoice();
-            }
+            NotchIsland.stopVoice();
         }
 
         target: "hitodama"
-    }
-
-    IpcHandler {
-        function toggle(): void {
-            CompanionState.trigger();
-        }
-
-        function toggleMode(): void {
-            CompanionState.toggleAiMode();
-        }
-
-        function setMode(mode: string): void {
-            CompanionState.setMode(mode);
-        }
-
-        function getMode(): string {
-            return CompanionState.aiMode;
-        }
-
-        function open(): void {
-            CompanionState.open();
-        }
-
-        function close(): void {
-            CompanionState.close();
-        }
-
-        target: "companion"
     }
 
     IpcHandler {

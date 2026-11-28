@@ -10,13 +10,11 @@ MODEL_DIR="${HOME}/.local/share/whisper-models"
 WHISPER_BIN="${HOME}/.local/bin/whisper-cli"
 CONF_FILE="${HOME}/.config/caelestia/companion-voice.conf"
 
-# Default to high-accuracy large-v3-turbo-q5_0, fallback to base.en if absent
 DEFAULT_MODEL="${MODEL_DIR}/ggml-large-v3-turbo-q5_0.bin"
 if [ ! -f "$DEFAULT_MODEL" ]; then
     DEFAULT_MODEL="${MODEL_DIR}/ggml-base.en.bin"
 fi
 
-# Load user voice config overrides if present
 if [ -f "$CONF_FILE" ]; then
     # shellcheck disable=SC1090
     source "$CONF_FILE"
@@ -25,7 +23,6 @@ fi
 MODEL="${STT_MODEL:-$DEFAULT_MODEL}"
 
 if [ ! -f "$MODEL" ] || [ ! -x "$WHISPER_BIN" ]; then
-    # No local model found; exit cleanly without error
     echo ""
     exit 0
 fi
@@ -34,7 +31,6 @@ tmp_wav="/tmp/caelestia-stt-$$.wav"
 trap 'rm -f "$tmp_wav"' EXIT
 
 # Run Python-based smart VAD recording
-# Automatically detects mic node, records, stops on silence or response end
 python3 - << 'EOF' "$tmp_wav"
 import sys, os, subprocess, struct, math, time, re, wave
 
@@ -91,12 +87,12 @@ chunks_recorded = 0
 noise_samples = []
 
 # VAD parameters:
-# 4.5 seconds initial silence timeout (45 chunks)
-# 1.0 seconds silence after speech to detect response end (10 chunks)
-# Max total speech duration 25 seconds (250 chunks)
+# 4.5s initial timeout if zero speech is heard
+# 1.0s silence after speech to trigger transcription
+# Max total 10s speech duration
 MAX_INITIAL_SILENCE_CHUNKS = 45
 MAX_POST_SPEECH_SILENCE_CHUNKS = 10
-MAX_TOTAL_CHUNKS = 250
+MAX_TOTAL_CHUNKS = 100
 
 try:
     while chunks_recorded < MAX_TOTAL_CHUNKS:
@@ -105,32 +101,32 @@ try:
             break
 
         chunks_recorded += 1
+        recorded_frames.append(raw)
         samples = struct.unpack(f"{len(raw)//2}h", raw)
-        rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+        mean_bias = sum(samples) / len(samples)
+        rms = math.sqrt(sum((s - mean_bias) ** 2 for s in samples) / len(samples))
 
-        # Baseline noise floor calibration over first 3 chunks (300ms)
+        # Baseline noise floor over first 3 chunks (300ms)
         if chunks_recorded <= 3:
             noise_samples.append(rms)
-            threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.35, 120.0)
             continue
 
-        threshold = max(float(sum(noise_samples) / len(noise_samples)) * 1.35, 120.0)
+        base_noise = float(sum(noise_samples) / len(noise_samples)) if noise_samples else 100.0
+        threshold = max(base_noise * 1.5, 250.0)
 
         if rms > threshold:
             speech_detected = True
             silence_chunks = 0
-            recorded_frames.append(raw)
         else:
             if speech_detected:
                 silence_chunks += 1
-                recorded_frames.append(raw)
                 if silence_chunks >= MAX_POST_SPEECH_SILENCE_CHUNKS:
-                    # User finished speaking (response end detected)
+                    # User completed their utterance
                     break
             else:
                 silence_chunks += 1
                 if silence_chunks >= MAX_INITIAL_SILENCE_CHUNKS:
-                    # No speech detected within initial timeout
+                    # Initial silence timeout
                     break
 finally:
     proc.terminate()
@@ -139,11 +135,10 @@ finally:
     except Exception:
         proc.kill()
 
-if not speech_detected or len(recorded_frames) < 4:
-    # No valid speech captured
+if not recorded_frames or len(recorded_frames) < 5:
     sys.exit(0)
 
-# Write valid audio frames to WAV
+# Write frames to WAV
 with wave.open(wav_out, "wb") as wf:
     wf.setnchannels(1)
     wf.setsampwidth(2)
@@ -152,17 +147,14 @@ with wave.open(wav_out, "wb") as wf:
 
 EOF
 
-# If no audio file was generated or it's empty, exit silently
 if [ ! -s "$tmp_wav" ]; then
     echo ""
     exit 0
 fi
 
 # Transcribe with whisper-cli
-# -nt: no timestamps, -np: no prints (clean text only), -t 6: 6 P-core threads, greedy search (-bs 1 -bo 1)
-raw_output=$("$WHISPER_BIN" -m "$MODEL" -f "$tmp_wav" -nt -np -t 6 -bs 1 -bo 1 -sns 2>/dev/null)
+raw_output=$("$WHISPER_BIN" -m "$MODEL" -f "$tmp_wav" -nt -np -t 4 --suppress-nst 2>/dev/null)
 
-# Clean up tokens like [BLANK_AUDIO] or extra whitespace
 cleaned=$(echo "$raw_output" | sed -E -e 's/\[BLANK_AUDIO\]//g' -e 's/\[[^]]*\]//g' -e 's/\([^)]*\)//g' | tr '\n' ' ' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
 
 echo "$cleaned"
