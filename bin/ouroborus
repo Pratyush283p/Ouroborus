@@ -224,9 +224,9 @@ cmd_doctor() {
 }
 
 cmd_companion() {
-    local comp_cli="$SHELL_DIR/scripts/companion/companion_cli.sh"
+    local comp_cli="$DATA_DIR/scripts/companion/companion_cli.sh"
     if [[ "${1:-}" == "toggle" ]]; then
-        qs ipc hitodama toggle 2>/dev/null || qs ipc companion toggle
+        qs ipc -c caelestia call companion toggle
         return 0
     fi
     if [[ -x "$comp_cli" ]]; then
