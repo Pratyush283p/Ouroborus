@@ -80,7 +80,7 @@ cmd_start() {
     echo -e "${GREEN}[*] Launching $SHELL_NAME...${RESET}"
     # Prevent llvmpipe from spawning 28 CPU threads if GPU driver is mismatched/unavailable
     if command -v nvidia-smi >/dev/null 2>&1 && ! nvidia-smi >/dev/null 2>&1; then
-        export LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
+        export LP_NUM_THREADS="${LP_NUM_THREADS:-1}"
     fi
     if [[ "${1:-}" == "-d" || "${1:-}" == "--daemon" || $# -eq 0 ]]; then
         qs -c caelestia -n -d >/dev/null 2>&1 &
