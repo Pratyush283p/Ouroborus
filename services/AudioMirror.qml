@@ -106,8 +106,9 @@ Singleton {
         if (on) {
             jackApplyProc.command = ["sh", "-c", "amixer -c 0 sset 'Auto-Mute Mode' Disabled >/dev/null 2>&1; amixer -c 0 sset 'Front' 100% on >/dev/null 2>&1; amixer -c 0 sset 'Headphone' 100% on >/dev/null 2>&1"];
         } else {
-            const muteOther = root.activePort.includes("headphone") ? "Front" : "Headphone";
-            jackApplyProc.command = ["sh", "-c", `amixer -c 0 sset '${muteOther}' off >/dev/null 2>&1; amixer -c 0 sset 'Auto-Mute Mode' Enabled >/dev/null 2>&1`];
+            const active = root.activePort.includes("headphone") ? "Headphone" : "Front";
+            const inactive = root.activePort.includes("headphone") ? "Front" : "Headphone";
+            jackApplyProc.command = ["sh", "-c", `amixer -c 0 sset 'Auto-Mute Mode' Disabled >/dev/null 2>&1; amixer -c 0 sset '${active}' 100% on >/dev/null 2>&1; amixer -c 0 sset '${inactive}' off >/dev/null 2>&1`];
         }
         jackApplyProc.running = true;
         saveTimer.restart();
