@@ -189,8 +189,9 @@ Item {
         anchors.bottomMargin: Tokens.padding.large
         anchors.margins: Tokens.padding.extraLargeIncreased
 
+        readonly property bool isDefaultGif: Config.paths.mediaGif === (GlobalConfig.paths.descriptorFor("mediaGif")?.defaultValue ?? "root:/assets/bongocat.gif")
         playing: root.source.isPlaying && PowerSaving.animations && !PowerSaving.pauseVisualisers && !PowerSaving.onBattery
-        speed: Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment // qmllint disable unresolved-type
+        speed: isDefaultGif ? (Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment) : 1.0 // qmllint disable unresolved-type
         source: Paths.absolutePath(Config.paths.mediaGif)
         asynchronous: true
         fillMode: AnimatedImage.PreserveAspectFit
