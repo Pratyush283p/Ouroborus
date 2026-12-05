@@ -16,6 +16,15 @@ import sys
 import glob
 import json
 import time
+import ctypes
+import signal
+
+# Auto-exit if parent quickshell process exits or restarts (prevents orphan processes)
+try:
+    ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+except Exception:
+    pass
+PARENT_PID = os.getppid()
 
 STATE_FILE = os.path.expanduser("~/.local/share/caelestia/last_download.json")
 
