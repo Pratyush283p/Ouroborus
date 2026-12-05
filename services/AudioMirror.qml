@@ -32,6 +32,12 @@ Singleton {
     // The devices asked for, by node name, whether or not they are plugged in right now
     property var targets: []
 
+    // Same-card dual jack support (e.g. Headphones + Speakers/Line Out on Realtek ALC897)
+    property bool hasCardPorts: false
+    property bool dualJackEnabled: false
+    property string activePort: ""
+    readonly property string secondaryJackLabel: root.activePort.includes("headphone") ? "Speakers (Line Out)" : "Headphones"
+
     // What apps actually play into: the default sink, which is the equalizer's chain while that is
     // switched on
     readonly property PwNode primary: Audio.sink
@@ -60,7 +66,7 @@ Singleton {
         }
         return out;
     }
-    readonly property int count: root.mirrors.length
+    readonly property int count: root.mirrors.length + (root.dualJackEnabled && root.hasCardPorts ? 1 : 0)
     // A device that was asked for and is not there, so the settings can say so rather than leaving
     // a switch on with nothing behind it
     readonly property int waitingCount: root.targets.filter(name => name !== root.deviceName && name !== root.primaryName && !Audio.sinks.some(n => n.name === name)).length
@@ -86,11 +92,60 @@ Singleton {
     }
 
     function clear(): void {
-        if (root.targets.length === 0)
+        if (root.targets.length === 0 && !root.dualJackEnabled)
             return;
 
         root.targets = [];
+        if (root.dualJackEnabled)
+            root.setDualJack(false);
         saveTimer.restart();
+    }
+
+    function setDualJack(on: bool): void {
+        root.dualJackEnabled = on;
+        if (on) {
+            jackApplyProc.command = ["sh", "-c", "amixer -c 0 sset 'Auto-Mute Mode' Disabled >/dev/null 2>&1; amixer -c 0 sset 'Front' 100% on >/dev/null 2>&1; amixer -c 0 sset 'Headphone' 100% on >/dev/null 2>&1"];
+        } else {
+            const muteOther = root.activePort.includes("headphone") ? "Front" : "Headphone";
+            jackApplyProc.command = ["sh", "-c", `amixer -c 0 sset '${muteOther}' off >/dev/null 2>&1; amixer -c 0 sset 'Auto-Mute Mode' Enabled >/dev/null 2>&1`];
+        }
+        jackApplyProc.running = true;
+        saveTimer.restart();
+    }
+
+    function refreshCardPorts(): void {
+        portProbeProc.running = true;
+    }
+
+    Component.onCompleted: root.refreshCardPorts()
+    onDeviceNameChanged: root.refreshCardPorts()
+
+    Process {
+        id: jackApplyProc
+    }
+
+    Process {
+        id: portProbeProc
+
+        command: ["sh", "-c", "pactl list sinks 2>/dev/null | grep 'Active Port:' | tail -n 1; pactl list cards 2>/dev/null | grep -E 'analog-output-(lineout|speaker|headphones):'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.split("\n");
+                let hasHeadphones = false;
+                let hasSpeaker = false;
+                for (const l of lines) {
+                    if (l.includes("Active Port:"))
+                        root.activePort = l.split("Active Port:")[1].trim();
+                    if (l.includes("analog-output-headphones:") && !l.includes("not available"))
+                        hasHeadphones = true;
+                    if ((l.includes("analog-output-lineout:") || l.includes("analog-output-speaker:")) && !l.includes("not available"))
+                        hasSpeaker = true;
+                }
+                root.hasCardPorts = hasHeadphones && hasSpeaker;
+                if (root.dualJackEnabled && root.hasCardPorts)
+                    root.setDualJack(true);
+            }
+        }
     }
 
     // One loopback per mirror, each its own process
@@ -125,6 +180,8 @@ Singleton {
                 const data = JSON.parse(text());
                 if (Array.isArray(data.targets))
                     root.targets = data.targets.filter(n => typeof n === "string");
+                if (typeof data.dualJackEnabled === "boolean")
+                    root.dualJackEnabled = data.dualJackEnabled;
             } catch (e) {
                 // Nothing saved yet, or unreadable: nothing is mirrored
             }
@@ -137,7 +194,8 @@ Singleton {
 
         interval: 500
         onTriggered: state.setText(JSON.stringify({
-            targets: root.targets
+            targets: root.targets,
+            dualJackEnabled: root.dualJackEnabled
         }))
     }
 }

@@ -80,6 +80,7 @@ def scan_proc_fds():
     return None
 
 def scan_common_dirs():
+    now = time.time()
     for d in get_mount_dirs():
         if not os.path.isdir(d):
             continue
@@ -88,6 +89,12 @@ def scan_common_dirs():
                 if entry.endswith(EXTENSIONS):
                     full = os.path.join(d, entry)
                     if os.path.isfile(full):
+                        # Ignore stale/abandoned partial files untouched for > 90s
+                        try:
+                            if now - os.path.getmtime(full) > 90:
+                                continue
+                        except OSError:
+                            continue
                         name = entry
                         for ext in EXTENSIONS:
                             if name.endswith(ext):

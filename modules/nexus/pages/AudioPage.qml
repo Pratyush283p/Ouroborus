@@ -81,10 +81,20 @@ PageBase {
         InfoRow {
             first: true
             last: true
-            visible: AudioMirror.available.length === 0
+            visible: AudioMirror.available.length === 0 && !AudioMirror.hasCardPorts
             icon: "speaker"
             label: Tr.tr("No other output devices")
             subtext: Tr.tr("Plug in or connect another one and it shows up here")
+        }
+
+        ToggleRow {
+            visible: AudioMirror.hasCardPorts
+            first: true
+            last: AudioMirror.available.length === 0
+            text: AudioMirror.secondaryJackLabel
+            subtext: AudioMirror.dualJackEnabled ? Tr.tr("Also playing") : Tr.tr("Silent")
+            checked: AudioMirror.dualJackEnabled
+            onToggled: AudioMirror.setDualJack(checked)
         }
 
         Repeater {
@@ -94,7 +104,7 @@ PageBase {
                 required property PwNode modelData
                 required property int index
 
-                first: index === 0
+                first: index === 0 && !AudioMirror.hasCardPorts
                 last: index === AudioMirror.available.length - 1
                 text: modelData.description || modelData.name
                 subtext: AudioMirror.isMirrored(modelData) ? Tr.tr("Also playing") : Tr.tr("Silent")
