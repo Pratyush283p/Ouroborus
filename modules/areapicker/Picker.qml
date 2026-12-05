@@ -100,7 +100,7 @@ MouseArea {
     anchors.fill: parent
     opacity: 0
     hoverEnabled: true
-    cursorShape: Qt.CrossCursor
+    cursorShape: root.captureMode === "region" ? Qt.CrossCursor : (root.captureMode === "window" ? Qt.PointingHandCursor : Qt.ArrowCursor)
 
     Component.onCompleted: {
         Hypr.extras.refreshOptions();
@@ -131,6 +131,13 @@ MouseArea {
     onPressed: event => {
         ssx = event.x;
         ssy = event.y;
+        if (captureMode === "region") {
+            onClient = false;
+            sx = ssx;
+            sy = ssy;
+            ex = ssx;
+            ey = ssy;
+        }
     }
 
     onReleased: {
@@ -142,6 +149,12 @@ MouseArea {
             sy = 0;
             ex = screen.width;
             ey = screen.height;
+        } else if (captureMode === "region" && (sw < 4 || sh < 4)) {
+            sx = 0;
+            sy = 0;
+            ex = 0;
+            ey = 0;
+            return;
         }
 
         if (root.loader.freeze) {
@@ -281,6 +294,7 @@ MouseArea {
     Rectangle {
         id: border
 
+        visible: root.sw > 0 && root.sh > 0
         color: "transparent"
         radius: root.realRounding > 0 ? root.realRounding + root.realBorderWidth : 0
         border.width: root.realBorderWidth
@@ -403,6 +417,10 @@ MouseArea {
                         SoundEffects.playClick();
                         root.captureMode = "region";
                         root.onClient = false;
+                        root.sx = 0;
+                        root.sy = 0;
+                        root.ex = 0;
+                        root.ey = 0;
                     }
                 }
 

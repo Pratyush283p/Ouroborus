@@ -125,7 +125,7 @@ StyledRect {
                         isToggle: false
                         onClicked: {
                             root.screenState.utilities = false;
-                            Quickshell.execDetached(["caelestia", "screenshot"]);
+                            ShellState.screenshotRequested(false);
                         }
                     }
                 }
