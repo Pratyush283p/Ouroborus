@@ -87,4 +87,12 @@ ShellRoot {
     MonitorIdentifier {
         id: monitorIdentifier
     }
+
+    // Periodically reclaim transient QML/JS heap allocations from closed drawers and previews
+    Timer {
+        interval: 300000
+        repeat: true
+        running: true
+        onTriggered: gc()
+    }
 }
