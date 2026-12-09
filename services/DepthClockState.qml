@@ -8,7 +8,7 @@ import qs.utils
 Singleton {
     id: root
 
-    property bool enabled: false
+    property bool enabled: true
     property bool animateWallpaper: true
     property string style: "wide"        // "wide" | "stacked"
     property string fontStyle: "condensed" // "condensed" | "clock" | "sans" | "mono"

@@ -20,6 +20,7 @@ Item {
     property real subjectCenterX: 0.50
     property string accentColor: "#88d4ff"
 
+    readonly property bool isVideoWallpaper: /\.(mp4|mkv|webm|mov|avi|gif)$/i.test(root.wallpaperPath)
     readonly property bool animActive: DepthClockState.animateWallpaper && PowerSaving.animations && !GameMode.enabled && !root.occupied
     readonly property color resolvedTextColor: {
         if (DepthClockState.colorMode === "primary")
@@ -180,22 +181,19 @@ Item {
         }
     }
 
-    // Foreground ONNX subject cutout overlay (z: 2) with subtle breathing parallax when animated
+    // Foreground ONNX subject cutout overlay (z: 2) for static wallpapers only.
+    // Must stay 1:1 pixel-aligned with the background wallpaper (no independent offset/scale)
+    // to prevent double-edge ghosting, and must never draw a frozen frame over live video.
     Image {
         id: foregroundCutout
 
         z: 2
         anchors.fill: parent
-        source: root.cutoutPath ? Qt.resolvedUrl(root.cutoutPath) : ""
+        source: (!root.isVideoWallpaper && root.cutoutPath) ? Qt.resolvedUrl(root.cutoutPath) : ""
         asynchronous: true
         fillMode: Image.PreserveAspectCrop
         smooth: true
-        visible: root.cutoutPath !== "" && status === Image.Ready
-        scale: root.animActive ? 1.0 + 0.018 * (0.5 + 0.5 * Math.sin(breath.t)) : 1.0
-        transform: Translate {
-            x: root.animActive ? Math.sin(breath.t * 0.65) * 6 : 0
-            y: root.animActive ? Math.cos(breath.t * 0.5) * 4 : 0
-        }
+        visible: !root.isVideoWallpaper && root.cutoutPath !== "" && status === Image.Ready
     }
 
     QtObject {

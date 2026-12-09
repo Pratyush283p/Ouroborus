@@ -1531,7 +1531,37 @@ QtObject {
             path: [18, 19],
             label: Tr.tr("Add a desktop widget"),
             subtext: Tr.tr("Pick a widget and a variant to put on the wallpaper"),
-            keywords: "new card wallpaper"
+            keywords: "new card wallpaper depth clock"
+        },
+
+        {
+            page: "panels",
+            path: [18],
+            title: Tr.tr("Widgets"),
+            section: Tr.tr("Depth clock & living wallpaper"),
+            label: Tr.tr("Enable depth clock"),
+            subtext: Tr.tr("Large transparent time and day placed behind the main wallpaper subject"),
+            keywords: "depth clock time day wallpaper behind subject"
+        },
+
+        {
+            page: "panels",
+            path: [18],
+            title: Tr.tr("Widgets"),
+            section: Tr.tr("Depth clock & living wallpaper"),
+            label: Tr.tr("Animate wallpaper depth & particles"),
+            subtext: Tr.tr("Auto-generate and cache subtle subject parallax and ambient particles per wallpaper"),
+            keywords: "living wallpaper animation particles depth"
+        },
+
+        {
+            page: "panels",
+            path: [18],
+            title: Tr.tr("Widgets"),
+            section: Tr.tr("Depth clock & living wallpaper"),
+            label: Tr.tr("Text size"),
+            subtext: Tr.tr("Resize the depth clock typography"),
+            keywords: "depth clock size font colour color position"
         },
 
         {

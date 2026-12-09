@@ -104,7 +104,7 @@ def compute_cutout(wall_path_str: str) -> dict:
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     stat = src.stat()
-    key = hashlib.md5(f"v2:{src}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+    key = hashlib.md5(f"v3:{src}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
     out_png = CACHE_DIR / f"{key}.png"
     meta_json = CACHE_DIR / f"{key}.json"
 
@@ -126,8 +126,14 @@ def compute_cutout(wall_path_str: str) -> dict:
         if raw_mask is None:
             raw_mask = fallback_saliency_mask(rgb)
 
-        mask_img = Image.fromarray(raw_mask, mode="L").filter(ImageFilter.GaussianBlur(radius=1.2))
-        m_np = np.asarray(mask_img) > 128
+        # Upscale mask smoothly to full wallpaper resolution before edge feathering
+        mask_full_l = Image.fromarray(raw_mask, mode="L").resize((ow, oh), Image.Resampling.LANCZOS)
+        mask_full_l = mask_full_l.filter(ImageFilter.GaussianBlur(radius=1.4))
+        m_arr = np.asarray(mask_full_l, dtype=np.float32) / 255.0
+        m_arr = np.clip((m_arr - 0.36) / 0.32, 0.0, 1.0)
+        full_mask = Image.fromarray((m_arr * 255.0).astype(np.uint8), mode="L")
+
+        m_np = m_arr > 0.5
         ys, xs = np.where(m_np)
         mh, mw = m_np.shape
         if len(ys) > 40:
@@ -140,7 +146,6 @@ def compute_cutout(wall_path_str: str) -> dict:
         subject_top = max(0.16, min(0.60, subject_top))
         subject_cx = max(0.25, min(0.75, subject_cx))
 
-        full_mask = mask_img.resize((ow, oh), Image.Resampling.BICUBIC)
         orig.putalpha(full_mask)
         orig.save(out_png, "PNG", optimize=True)
 

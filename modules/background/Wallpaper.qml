@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound;
 import QtQuick
 import QtQuick.Effects
 import Quickshell
+import Quickshell.Io
 import M3Shapes
 import Caelestia.Config
 import qs.components
@@ -24,6 +25,19 @@ Item {
     property var current
     property bool completed
     property string previousThumb: ""
+    property string transitionCutoutPath: ""
+    property string transitionAccentColor: "#88d4ff"
+    property bool subjectTransitionActive: false
+
+    function triggerSubjectTransition(path: string): void {
+        if (!path || !Wallpapers.animsEnabled)
+            return;
+        root.transitionCutoutPath = "";
+        const venvPy = Quickshell.shellPath("scripts/companion/.venv/bin/python");
+        const script = Quickshell.shellPath("scripts/caelestia-depth-cutout.py");
+        cutoutLookupProc.command = ["sh", "-c", `if [ -x "$1" ]; then "$1" "$2" "$3"; else python3 "$2" "$3"; fi`, "sh", venvPy, script, path];
+        cutoutLookupProc.running = true;
+    }
 
     function isVideoSource(path) {
         return typeof path === 'string' && path.match(/\.(mp4|mkv|webm|avi|mov)$/i);
@@ -69,6 +83,7 @@ Item {
         newMedia.opacity = 0;
         current = newMedia;
         previousThumb = "";
+        triggerSubjectTransition(source);
     }
 
     Component.onCompleted: {
@@ -506,6 +521,80 @@ Item {
                     img.destroy();
                 }
             }
+        }
+    }
+
+    Process {
+        id: cutoutLookupProc
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const info = JSON.parse(text.trim());
+                    if (typeof info.accentColor === "string" && info.accentColor)
+                        root.transitionAccentColor = info.accentColor;
+                    if (info.cutout && !root.isVideoSource(root.source)) {
+                        root.transitionCutoutPath = info.cutout;
+                        subjectPopAnim.restart();
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    // Subject-aware inter-wallpaper transition overlay (skwd-wall inspired):
+    // Pops the incoming wallpaper's ONNX subject cutout forward with depth motion
+    // while the background sweeps in, then fades cleanly away once settled.
+    Item {
+        id: subjectTransitionLayer
+
+        z: 10
+        anchors.fill: parent
+        visible: root.subjectTransitionActive && root.transitionCutoutPath !== ""
+
+        property real prog: 0
+
+        Image {
+            id: transitionCutoutImg
+
+            anchors.fill: parent
+            source: root.transitionCutoutPath ? Qt.resolvedUrl(root.transitionCutoutPath) : ""
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            scale: 1.09 - 0.09 * subjectTransitionLayer.prog
+            transform: Translate {
+                y: 26 * (1.0 - subjectTransitionLayer.prog)
+            }
+            opacity: subjectTransitionLayer.prog < 0.72
+                ? Math.min(1.0, subjectTransitionLayer.prog / 0.28)
+                : Math.max(0.0, (1.0 - subjectTransitionLayer.prog) / 0.28)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: Math.max(0.05, Math.min(0.95, subjectTransitionLayer.prog)); color: Qt.alpha(root.transitionAccentColor, 0.22 * (1.0 - subjectTransitionLayer.prog)) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+    }
+
+    NumberAnimation {
+        id: subjectPopAnim
+
+        target: subjectTransitionLayer
+        property: "prog"
+        from: 0.0
+        to: 1.0
+        duration: Math.max(350, Math.min(2000, (Wallpapers.animationDuration || 500) + 220))
+        easing.type: Easing.OutCubic
+        onStarted: root.subjectTransitionActive = true
+        onFinished: {
+            root.subjectTransitionActive = false;
+            root.transitionCutoutPath = "";
         }
     }
 }
