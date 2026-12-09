@@ -119,7 +119,7 @@ Ouroborus Shell builds directly on the work and ideas of several open-source pro
 - **[Anserin](https://github.com/lukpednoi/Anserin)** (`lukpednoi`) — Notch island, UI layout patterns, and shell refinements.
 - **[caelestia-aw](https://github.com/AdiAmbassador/caelestia-aw)** (`AdiAmbassador`) — Community Caelestia extensions and component inspiration.
 - **[Caelestia Live Wallpapers Integration](https://github.com/SunnydeuS/Caelestia-Live-Wallpapers-Integration)** (`SunnydeuS`) — Live video wallpaper pipeline and preview integration ideas for Caelestia.
-- **[Wallestile (3D Wallpaper Store)](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — 3D wallpaper selector & store integration (`SUPER + B`).
+- **[Wallestile](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — 3D wallpaper selector & store integration (`SUPER + B`).
 - **Cykler** — Caelestia-based Quickshell customizations and layout inspiration.
 - **Antigravity (Google DeepMind)** — AI coding assistant used for architecture, QML/Rust integrations, debugging, and update tooling.
 
