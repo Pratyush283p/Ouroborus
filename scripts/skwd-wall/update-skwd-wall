@@ -14,9 +14,20 @@ git clone --depth 1 https://github.com/liixini/skwd-deck.git "$BUILD_ROOT/skwd-d
 git clone --depth 1 https://github.com/liixini/skwd-lens.git "$BUILD_ROOT/skwd-lens"
 git clone --depth 1 https://github.com/liixini/skwd-paper.git "$BUILD_ROOT/skwd-paper"
 
+cleanup() {
+    rm -rf "$BUILD_ROOT"
+    if [[ "${USE_TMP_RUST:-false}" == true ]]; then
+        rm -rf /tmp/skwd-rustup /tmp/skwd-cargo
+    fi
+}
+trap cleanup EXIT
+
 if [[ -f "$PATCH_FILE" ]]; then
     echo "[*] Applying custom features patch ($PATCH_FILE)..."
-    git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_FILE"
+    if ! git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_FILE"; then
+        echo "[!] Patch conflict detected! Aborting update so your existing skwd-wall-v2 binary is untouched."
+        exit 1
+    fi
 fi
 
 USE_TMP_RUST=false
@@ -31,14 +42,11 @@ fi
 echo "[*] Building updated skwd-wall-v2..."
 (cd "$BUILD_ROOT/skwd-wall" && cargo build --release --bin skwd-wall)
 
+if [[ -f "$BIN_DIR/skwd-wall-v2" ]]; then
+    cp -f "$BIN_DIR/skwd-wall-v2" "$BIN_DIR/skwd-wall-v2.bak"
+fi
 cp -f "$BUILD_ROOT/skwd-wall/target/release/skwd-wall" "$BIN_DIR/skwd-wall-v2"
 chmod +x "$BIN_DIR/skwd-wall-v2"
 ln -sf "$BIN_DIR/skwd-wall-v2" "$BIN_DIR/skwd-wall"
-
-echo "[*] Cleaning temporary build & Rust files..."
-rm -rf "$BUILD_ROOT"
-if [[ "$USE_TMP_RUST" == true ]]; then
-    rm -rf /tmp/skwd-rustup /tmp/skwd-cargo
-fi
 
 echo "[✓] skwd-wall-v2 updated cleanly with all custom features preserved!"
