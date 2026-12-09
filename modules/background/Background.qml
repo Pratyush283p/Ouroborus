@@ -23,7 +23,7 @@ Variants {
         WlrLayershell.layer: contentItem.Config.background.wallpaperEnabled ? WlrLayer.Background : WlrLayer.Bottom
         // The sticky note needs keys to be typed into, and move mode needs them for Escape. Anywhere
         // else a click on the desktop should leave the focused window alone
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: (widgetsLoader.screenState?.widgetEdit ?? false) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: contentItem.Config.background.wallpaperEnabled ? "black" : "transparent"
         surfaceFormat.opaque: false
 
@@ -119,16 +119,6 @@ Variants {
                 }
             }
 
-            Loader {
-                asynchronous: true
-                anchors.fill: parent
-                active: Config.background.wallpaperEnabled && (DepthClockState.enabled || DepthClockState.animateWallpaper)
-
-                sourceComponent: DepthClock {
-                    wallpaperPath: Wallpapers.current
-                    occupied: insets.occupied
-                }
-            }
         }
 
         // NOTE(fork): the desktop softens while the widget layout is being rearranged, so the snapping

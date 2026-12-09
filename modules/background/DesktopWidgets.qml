@@ -546,8 +546,6 @@ Item {
             y: -editBar.dropIn * (1 - reveal.progress)
         }
         anchors.horizontalCenter: parent.horizontalCenter
-        // Under the notch rather than under the middle of the screen, since those are not the same place
-        anchors.horizontalCenterOffset: root.notchOffset
         anchors.top: parent.top
         anchors.topMargin: WidgetGrid.margin * WidgetGrid.unit
         spacing: Tokens.spacing.small

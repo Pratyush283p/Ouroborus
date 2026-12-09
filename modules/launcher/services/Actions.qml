@@ -48,7 +48,12 @@ Searcher {
                 return;
 
             if (command[0] === "autocomplete" && command.length > 1) {
-                list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
+                if (command[1] === "wallpaper") {
+                    list.screenState.launcher = false;
+                    Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
+                } else {
+                    list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
+                }
             } else if (command[0] === "widgets") {
                 // Hands the desktop over to its own rearrange mode rather than running anything
                 list.screenState.launcher = false;

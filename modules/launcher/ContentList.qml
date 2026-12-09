@@ -19,7 +19,7 @@ Item {
     required property int padding
     required property int rounding
 
-    readonly property bool showWallpapers: search.text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper `)
+    readonly property bool showWallpapers: false
     readonly property bool showLockThemes: {
         let t = search.text.toLowerCase().trim();
         let p = GlobalConfig.launcher.actionPrefix.toLowerCase();
@@ -27,12 +27,17 @@ Item {
                t === `${p}locktheme` || t.startsWith(`${p}locktheme `) ||
                t === `${p}lock theme` || t.startsWith(`${p}lock theme `);
     }
-    readonly property var currentList: showWallpapers ? wallpaperList.item : showLockThemes ? lockThemeList.item : appList.item // Can be either ListView or PathView, so can't type properly
-    property string animState: showWallpapers ? "wallpapers" : showLockThemes ? "lockThemes" : "apps"
+    readonly property var currentList: showLockThemes ? lockThemeList.item : appList.item // Can be either ListView or PathView, so can't type properly
+    property string animState: showLockThemes ? "lockThemes" : "apps"
 
-    onShowWallpapersChanged: {
-        if (showWallpapers) {
-            Wallpapers.filterMode = 2; // Default to All
+    Connections {
+        target: root.search
+        function onTextChanged(): void {
+            if (root.search.text === `${GlobalConfig.launcher.actionPrefix}wallpaper `) {
+                root.search.text = "";
+                root.screenState.launcher = false;
+                Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
+            }
         }
     }
 

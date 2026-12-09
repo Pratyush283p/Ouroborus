@@ -32,12 +32,6 @@ PageBase {
             return WidgetCatalog.kinds;
         return WidgetCatalog.kinds.filter(k => (k.name || "").toLowerCase().includes(q) || (k.id || "").toLowerCase().includes(q));
     }
-    readonly property bool showDepthClockCard: {
-        const q = root.normalizedQuery;
-        if (!q)
-            return true;
-        return "depth clock time day living wallpaper behind subject".includes(q);
-    }
 
     // Wide enough that a card scaled into it is still readable, and the grid falls to one column on a narrow
     // panel rather than shrinking the previews into illegibility
@@ -95,71 +89,8 @@ PageBase {
             visible: !root.kind
             Layout.fillWidth: true
             Layout.bottomMargin: Tokens.spacing.small
-            placeholderText: Tr.tr("Search widgets (e.g. depth clock, weather, stocks)")
+            placeholderText: Tr.tr("Search widgets (e.g. weather, stocks, clock)")
             onTextChanged: root.searchQuery = text
-        }
-
-        StyledRect {
-            visible: !root.kind && root.showDepthClockCard
-            Layout.fillWidth: true
-            Layout.bottomMargin: Tokens.spacing.small
-            implicitHeight: depthRow.implicitHeight + Tokens.padding.medium * 2
-            radius: Tokens.rounding.large
-            color: DepthClockState.enabled ? Colours.palette.m3primaryContainer : Colours.palette.m3surfaceContainerLow
-
-            RowLayout {
-                id: depthRow
-
-                anchors.fill: parent
-                anchors.margins: Tokens.padding.medium
-                anchors.leftMargin: Tokens.padding.largeIncreased
-                anchors.rightMargin: Tokens.padding.largeIncreased
-                spacing: Tokens.spacing.medium
-
-                MaterialIcon {
-                    text: "schedule"
-                    color: DepthClockState.enabled ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3primary
-                    fontStyle: Tokens.font.icon.large
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    StyledText {
-                        Layout.fillWidth: true
-                        text: Tr.tr("Depth Clock & Living Wallpaper")
-                        font: Tokens.font.title.small
-                        color: DepthClockState.enabled ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
-                    }
-
-                    StyledText {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: DepthClockState.enabled
-                            ? Tr.tr("Enabled on desktop · Click to toggle or customize in Widgets")
-                            : Tr.tr("Transparent editorial clock placed behind the wallpaper subject")
-                        font: Tokens.font.body.small
-                        color: DepthClockState.enabled ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
-                    }
-                }
-
-                StyledText {
-                    text: DepthClockState.enabled ? Tr.tr("On") : Tr.tr("Enable")
-                    font: Tokens.font.label.large
-                    color: DepthClockState.enabled ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3primary
-                }
-            }
-
-            StateLayer {
-                radius: parent.radius
-                onClicked: {
-                    DepthClockState.enabled = !DepthClockState.enabled;
-                    DepthClockState.save();
-                    if (DepthClockState.enabled)
-                        root.nState.closeSubPage();
-                }
-            }
         }
 
         TileGrid {
