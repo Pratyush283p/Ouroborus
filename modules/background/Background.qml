@@ -118,6 +118,16 @@ Variants {
                     wallpaper: wallpaper
                 }
             }
+
+            Loader {
+                asynchronous: true
+                anchors.fill: parent
+                active: Config.background.wallpaperEnabled && DepthClockState.enabled
+
+                sourceComponent: DepthClock {
+                    wallpaperPath: Wallpapers.current
+                }
+            }
         }
 
         // NOTE(fork): the desktop softens while the widget layout is being rearranged, so the snapping

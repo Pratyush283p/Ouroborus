@@ -91,7 +91,7 @@ ConnectedRect {
     function choose(source: string): void {
         const dot = source.lastIndexOf(".");
         const ext = dot > source.lastIndexOf("/") ? source.slice(dot).toLowerCase() : "";
-        const target = root.fileManaged ? root.targetPath : `${Paths.assetsdir}/${root.option}${ext}`;
+        const target = root.fileManaged ? root.targetPath : `${Paths.assetsdir}/${root.option}-${Date.now()}${ext}`;
         const dir = root.fileManaged ? root.targetDir : Paths.assetsdir;
 
         if (source === target)
@@ -160,15 +160,15 @@ ConnectedRect {
                 return;
             }
 
-            if (copyProcess.previous)
+            if (copyProcess.previous && copyProcess.previous !== copyProcess.copyTarget)
                 CUtils.deleteFile(Qt.resolvedUrl(copyProcess.previous));
 
             if (root.fileManaged) {
                 root.filePresent = true;
-                root.revision++;
             } else {
                 root.write(copyProcess.copyTarget);
             }
+            root.revision++;
 
             Toaster.toast(Tr.tr("Asset updated"), Paths.shortenHome(copyProcess.copyTarget), "image", Toast.Success);
         }

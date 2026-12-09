@@ -198,5 +198,63 @@ PageBase {
             subtext: Tr.tr("Which readings the rings, bars and line graph show")
             onClicked: root.nState.openSubPage(23)
         }
+
+        SectionHeader {
+            text: Tr.tr("Depth clock (behind wallpaper subject)")
+        }
+
+        ToggleRow {
+            first: true
+            text: Tr.tr("Enable depth clock")
+            subtext: Tr.tr("Transparent time and day placed behind the main wallpaper subject")
+            checked: DepthClockState.enabled
+            onToggled: {
+                DepthClockState.enabled = checked;
+                DepthClockState.save();
+            }
+        }
+
+        SliderRow {
+            icon: "zoom_out_map"
+            label: Tr.tr("Size")
+            from: 0.6
+            to: 1.8
+            stepSize: 0.05
+            value: DepthClockState.scale
+            valueLabel: `${Math.round(value * 100)}%`
+            onMoved: v => {
+                DepthClockState.scale = Math.round(v * 20) / 20;
+                DepthClockState.save();
+            }
+        }
+
+        SliderRow {
+            icon: "height"
+            label: Tr.tr("Vertical position")
+            from: -0.3
+            to: 0.3
+            stepSize: 0.02
+            value: DepthClockState.offsetY
+            valueLabel: `${Math.round(value * 100)}%`
+            onMoved: v => {
+                DepthClockState.offsetY = Math.round(v * 50) / 50;
+                DepthClockState.save();
+            }
+        }
+
+        SliderRow {
+            last: true
+            icon: "opacity"
+            label: Tr.tr("Opacity")
+            from: 0.3
+            to: 1.0
+            stepSize: 0.05
+            value: DepthClockState.opacity
+            valueLabel: `${Math.round(value * 100)}%`
+            onMoved: v => {
+                DepthClockState.opacity = Math.round(v * 20) / 20;
+                DepthClockState.save();
+            }
+        }
     }
 }

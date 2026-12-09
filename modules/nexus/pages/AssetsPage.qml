@@ -185,7 +185,7 @@ PageBase {
         }
 
         AssetRow {
-            last: true
+            last: false
             previewAnimated: true
             filters: Images.validImageExtensions.concat(["gif"])
             label: Tr.tr("Media gif")
@@ -196,6 +196,25 @@ PageBase {
             previewSource: Paths.absolutePath(GlobalConfig.paths.mediaGif)
             write: v => GlobalConfig.paths.mediaGif = v
             reset: () => GlobalConfig.paths.resetOption("mediaGif")
+        }
+
+        SliderRow {
+            readonly property bool isDefaultMediaGif: GlobalConfig.paths.mediaGif === GlobalConfig.paths.descriptorFor("mediaGif").defaultValue
+
+            last: true
+            icon: "speed"
+            label: Tr.tr("Media gif speed")
+            from: 0.2
+            to: 3.0
+            stepSize: 0.1
+            value: isDefaultMediaGif ? MediaGifConfig.defaultMultiplier : MediaGifConfig.customMultiplier
+            valueLabel: `${value.toFixed(1)}x`
+            onMoved: v => {
+                if (isDefaultMediaGif)
+                    MediaGifConfig.setDefaultMultiplier(v);
+                else
+                    MediaGifConfig.setCustomMultiplier(v);
+            }
         }
 
         // Placeholder images
