@@ -121,6 +121,7 @@ Ouroborus Shell builds directly on the work and ideas of several open-source pro
 - **[Caelestia Live Wallpapers Integration](https://github.com/SunnydeuS/Caelestia-Live-Wallpapers-Integration)** (`SunnydeuS`) — Live video wallpaper pipeline and preview integration ideas for Caelestia.
 - **[Wallestile](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — Wallpaper selector and tiling/style workflow inspiration.
 - **Cykler** — Caelestia-based Quickshell customizations and layout inspiration.
+- **Antigravity (Google DeepMind)** — AI coding assistant used for architecture, QML/Rust integrations, debugging, and update tooling.
 
 ---
 
