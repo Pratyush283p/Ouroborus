@@ -56,6 +56,7 @@ Searcher {
                 }
             } else if (command[0] === "widgets") {
                 // Hands the desktop over to its own rearrange mode rather than running anything
+                GlobalConfig.background.desktopWidgets.enabled = true;
                 list.screenState.launcher = false;
                 list.screenState.widgetEdit = true;
             } else if (["ocr", "lens", "colourpicker"].includes(command[0])) {

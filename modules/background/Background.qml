@@ -315,7 +315,7 @@ Variants {
 
             // Unloaded outright while hidden behind windows or in game mode: the cards keep timers and system readings running,
             // and with windows open (most of the time) or gaming nobody can see them
-            active: GlobalConfig.background.desktopWidgets.enabled && (rearranging || reveal > 0) && !GameMode.enabled
+            active: (GlobalConfig.background.desktopWidgets.enabled || rearranging) && (rearranging || reveal > 0) && !GameMode.enabled
             visible: (rearranging || reveal > 0) && !GameMode.enabled
             opacity: rearranging ? 1 : reveal
             scale: 0.97 + 0.03 * reveal
