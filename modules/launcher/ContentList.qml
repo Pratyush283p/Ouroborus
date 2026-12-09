@@ -36,7 +36,7 @@ Item {
             if (root.search.text === `${GlobalConfig.launcher.actionPrefix}wallpaper `) {
                 root.search.text = "";
                 root.screenState.launcher = false;
-                Quickshell.execDetached(["qs", "-c", "RadialSunburst"]);
+                Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
             }
         }
     }

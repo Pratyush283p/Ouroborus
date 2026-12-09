@@ -50,7 +50,7 @@ Searcher {
             if (command[0] === "autocomplete" && command.length > 1) {
                 if (command[1] === "wallpaper") {
                     list.screenState.launcher = false;
-                    Quickshell.execDetached(["qs", "-c", "RadialSunburst"]);
+                    Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
                 } else {
                     list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
                 }
