@@ -1,149 +1,129 @@
-<div align="center">
+# Ouroborus Shell
 
-# 🐍 Ouroborus Shell
+A reactive Wayland desktop shell for Hyprland built on Quickshell and Qt 6, with Material Design 3 dynamic theming, `skwd-wall-v2` animated wallpaper integration, and a unified configuration and update CLI.
 
-**A hyper-refined, reactive desktop shell for Hyprland built on Quickshell & Qt 6.**
+[![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?style=flat-square&logo=arch-linux&logoColor=white)](https://archlinux.org)
+[![Hyprland](https://img.shields.io/badge/Hyprland-Wayland-00B4D8?style=flat-square&logo=wayland&logoColor=white)](https://hyprland.org)
+[![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?style=flat-square&logo=qt&logoColor=white)](https://qt.io)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[![Arch Linux](https://img.shields.io/badge/Arch_Linux-Compatible-1793D1?style=for-the-badge&logo=arch-linux&logoColor=white)](https://archlinux.org)
-[![CachyOS](https://img.shields.io/badge/CachyOS-Optimized-00A86B?style=for-the-badge&logo=linux&logoColor=white)](https://cachyos.org)
-[![Hyprland](https://img.shields.io/badge/Hyprland-Wayland-00FFFF?style=for-the-badge&logo=wayland&logoColor=black)](https://hyprland.org)
-[![Qt6](https://img.shields.io/badge/Qt-6.12-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://qt.io)
-[![Author](https://img.shields.io/badge/Author-@Pratyush283p-blueviolet?style=for-the-badge)](https://github.com/Pratyush283p)
-[![License](https://img.shields.io/badge/License-GPL--3.0-orange?style=for-the-badge)](LICENSE)
-
-[**Live Demo & Documentation**](https://pratyush283p.github.io/Ouroborus/) • [**Report Bug**](https://github.com/Pratyush283p/Ouroborus/issues) • [**Request Feature**](https://github.com/Pratyush283p/Ouroborus/issues)
+[Documentation](https://pratyush283p.github.io/Ouroborus/) · [Issues](https://github.com/Pratyush283p/Ouroborus/issues)
 
 ---
 
-</div>
+## Installation
 
-## ⚡ Quick Install
-
-Install Ouroborus Shell in seconds with a single command:
+### Automated
 
 ```bash
 bash <(curl -sSL https://raw.githubusercontent.com/Pratyush283p/Ouroborus/main/install.sh)
 ```
 
-> [!TIP]
-> The automated installer checks required system dependencies, creates a safe backup of any existing setup, configures autostart, and installs the `ouroborus` management CLI to `~/.local/bin/`.
+The installer checks system dependencies, backs up any existing shell configuration, sets up autostart, and installs the `ouroborus` CLI to `~/.local/bin/ouroborus`.
 
----
-
-## 🌟 Highlights & Features
-
-### 🎨 Material Design 3 & Dynamic Color Engine
-- Full Material 3 tonal palettes dynamically generated from your active wallpaper.
-- Real-time color synchronization across bars, panels, cards, and popouts.
-
-### 🎬 Hardware-Accelerated Live Wallpapers & Previews
-- Supports ultra-high-definition video wallpapers (`.mp4`, `.mkv`, `.webm`) using `QtMultimedia` & VAAPI hardware acceleration.
-- Integrated live interactive previews right inside the **Wallpaper & Style** control panel with muted video looping and automatic static thumbnail fallbacks.
-- Intelligent pause heuristics (pauses automatically on battery threshold, fullscreen apps, and game mode).
-
-### 🏝️ Dynamic Notch Island
-- Interactive top island that expands fluidly to display media playback, vinyl disc animations, active download rings, and notification alerts.
-- Synchronized with active MPRIS players (`Spotify`, `Cider`, browsers).
-
-### 🤖 Built-in Antigravity AI Engine
-- Native AI assistant embedded inside the launcher and control panels.
-- Configured out of the box with support for **Gemini 3.8 Flash**, **Gemini 3.8 Pro**, **Gemini 3.5**, **Claude 3.7 Sonnet**, and custom local OpenAI-compatible endpoints.
-
-### 🌦️ Smart Weather System
-- Live weather tracking with fluid atmospheric background shaders, hourly forecast carousels, and metric/imperial toggles.
-
-### 🔄 One-Click Updates & CachyOS Integration
-- **Unified Shell Updates**: Non-destructive update engine with protected files immunity (your custom widgets, configs, and models are never clobbered).
-- **CachyOS Package Manager**: Dedicated one-click launcher that opens interactive `cachy-update` in terminal with full sudo authentication.
-
----
-
-## 🛠️ The `ouroborus` CLI
-
-Ouroborus comes with a dedicated CLI tool to manage every aspect of your shell:
-
-| Command | Description |
-| :--- | :--- |
-| `ouroborus start` | Launch the shell in background daemon mode |
-| `ouroborus stop` | Gracefully unload and stop the shell |
-| `ouroborus restart` | Cleanly restart and reload shell QML components |
-| `ouroborus status` | Check PID, memory footprint, uptime, and active monitors |
-| `ouroborus nexus [page]` | Open Nexus control center directly (`updates`, `wallandstyle`, `antigravity`, etc.) |
-| `ouroborus wallpaper [file]` | Apply a static or live wallpaper |
-| `ouroborus update` | Check and pull updates directly from the official repository |
-| `ouroborus doctor` | Audit all system dependencies and QML integrity |
-| `ouroborus logs [-f]` | Inspect or live-follow shell debug logs |
-
----
-
-## ⌨️ Default Keybindings
-
-| Keybinding | Action |
-| :--- | :--- |
-| `SUPER + Tab` or `CTRL + Tab` | Workspace Overview (Desktop & Trackpad friendly) |
-| `SUPER + Space` | Toggle Launcher & Application Search |
-| `SUPER + N` | Open Nexus Control Center |
-| `SUPER + V` | Open Clipboard Manager |
-| `SUPER + Shift + S` | Area Screenshot with Annotation |
-
----
-
-## 📦 Manual Installation
-
-If you prefer installing manually from source:
+### Manual
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Pratyush283p/Ouroborus.git ~/.local/share/caelestia-shell
 
-# 2. Link configuration for Quickshell
-mkdir -p ~/.config/quickshell
+mkdir -p ~/.config/quickshell ~/.local/bin
 ln -sf ~/.local/share/caelestia-shell ~/.config/quickshell/caelestia
-
-# 3. Install management CLI
-mkdir -p ~/.local/bin
 cp ~/.local/share/caelestia-shell/bin/ouroborus ~/.local/bin/ouroborus
 chmod +x ~/.local/bin/ouroborus
 
-# 4. Start the shell
 ouroborus start
 ```
 
 ### Dependencies
 
 - **Compositor**: `hyprland`
-- **Shell Engine**: `quickshell` (or `quickshell-git`)
-- **Terminal**: `foot`
-- **Runtime**: `python3`, `qt6-multimedia`, `ffmpeg`
-- **Audio / Backlight**: `wireplumber` (`wpctl`), `brightnessctl`
+- **Shell Runtime**: `quickshell` (or `quickshell-git`)
+- **Media & Utilities**: `python3`, `qt6-multimedia`, `ffmpeg`, `foot`
+- **Audio & Brightness**: `wireplumber` (`wpctl`), `brightnessctl`
 
 ---
 
-## 📂 Architecture
+## Core Features
 
-```
+- **Material Design 3 Color Engine**: Generates tonal palettes from the active wallpaper and synchronizes them across the bar, panels, cards, popouts, and `skwd-wall-v2`.
+- **`skwd-wall-v2` Wallpaper & Selector Integration**:
+  - Hardware-accelerated static and live video wallpaper playback (`skwd-wall-still` / `skwd-wall-vk`).
+  - Interactive 3D/slice/depth wallpaper selector (`>wallpaper`), Colour Studio (`c`), and desktop clock widgets (`e`) with `Depth::Behind` foreground masking on static wallpapers and per-wallpaper widget memory.
+  - Custom `WallpaperCrop` tool (`Crop` in Colour Studio) for non-destructive framing/zooming of both static and video wallpapers with persistent per-wallpaper crop memory.
+  - Update-safe patch workflow (`scripts/skwd-wall/update-skwd-wall` + `scripts/skwd-wall/skwd-custom.patch`).
+- **Dynamic Notch Island**: Expands for MPRIS media controls, playback animations, download progress, and notifications.
+- **Nexus Control Center**: Unified settings interface for panels, keybindings, assets, themes, weather, and non-destructive shell updates.
+- **Smart Weather & Power Heuristics**: Atmospheric weather views and automatic media/wallpaper pausing on fullscreen windows, game mode, or battery thresholds.
+
+---
+
+## `ouroborus` CLI
+
+| Command | Description |
+| :--- | :--- |
+| `ouroborus start` | Start the shell in background daemon mode |
+| `ouroborus stop` | Gracefully stop the running shell |
+| `ouroborus restart` | Reload shell QML components and clear transient caches |
+| `ouroborus status` | Show PID, memory usage, uptime, and active outputs |
+| `ouroborus nexus [page]` | Open Nexus directly (`updates`, `wallandstyle`, etc.) |
+| `ouroborus wallpaper [file]` | Apply a static or live wallpaper |
+| `ouroborus update` | Check and apply shell updates |
+| `ouroborus doctor` | Audit system dependencies and QML integrity |
+| `ouroborus logs [-f]` | View or follow shell logs |
+
+---
+
+## Default Keybindings
+
+| Keybinding | Action |
+| :--- | :--- |
+| `SUPER + Tab` / `CTRL + Tab` | Workspace Overview |
+| `SUPER + Space` | Application Launcher (`>wallpaper` for `skwd-wall-v2`) |
+| `SUPER + N` | Nexus Control Center |
+| `SUPER + V` | Clipboard Manager |
+| `SUPER + Shift + S` | Area Screenshot |
+
+---
+
+## Project Structure
+
+```text
 Ouroborus/
-├── bin/                 # Ouroborus CLI utility
-├── components/          # Reusable QML controls, shapes & animations
-├── daemons/             # Background monitors (idle, shortcuts, rotator)
+├── bin/                   # ouroborus CLI entrypoint
+├── components/            # Shared QML controls, shapes, and animations
+├── daemons/               # Background monitors (idle, shortcuts, wallpaper rotation)
 ├── modules/
-│   ├── background/      # Wallpaper engine (live video & static)
-│   ├── bar/             # Top status bar & tray items
-│   ├── launcher/        # Fuzzy app launcher & AI popouts
-│   ├── nexus/           # Nexus Control Center (settings, updates, wallpaper)
-│   ├── notch/           # Dynamic Notch Island
-│   └── sidebar/         # Quick toggles & notifications
-├── scripts/             # Update engines & system integration
-├── services/            # Global singletons (Wallpapers, Audio, Branding)
-├── docs/                # GitHub Pages documentation site
-├── install.sh           # Automated installer
-└── shell.qml            # Root shell entrypoint
+│   ├── background/        # Wallpaper and desktop overlay integration
+│   ├── bar/               # Status bar and system tray
+│   ├── launcher/          # Fuzzy launcher and actions
+│   ├── nexus/             # Nexus Control Center
+│   ├── notch/             # Dynamic Notch Island
+│   └── sidebar/           # Quick toggles and notification center
+├── scripts/
+│   ├── skwd-wall/         # Custom skwd-wall-v2 patch, updater, and WallpaperCrop
+│   └── ...                # Update engines and system helpers
+├── services/              # Global QML singletons
+├── docs/                  # Documentation site
+├── install.sh             # Automated installer
+└── shell.qml              # Root Quickshell entrypoint
 ```
 
 ---
 
-## 📄 License & Credits
+## Credits & Acknowledgments
 
-- Shell built and maintained by **[@Pratyush283p](https://github.com/Pratyush283p)**.
-- Upstream foundations from [Caelestia](https://github.com/caelestia-dots/shell) (GPL-3.0 License).
-- Licensed under the [GNU General Public License v3.0](LICENSE).
+Ouroborus Shell builds directly on the work and ideas of several open-source projects and contributors:
+
+- **[Caelestia Shell](https://github.com/caelestia-dots/shell)** (`caelestia-dots`) — Upstream Quickshell desktop shell foundation, Material 3 architecture, and GPL-3.0 codebase.
+- **[skwd-wall](https://github.com/liixini/skwd-wall)** (`liixini`) — Animated wallpaper engine, 3D/slice/depth selector, Drawing transitions, Colour Studio, and desktop depth widget system.
+- **[Anserin](https://github.com/lukpednoi/Anserin)** (`lukpednoi`) — Notch island, UI layout patterns, and shell refinements.
+- **[caelestia-aw](https://github.com/AdiAmbassador/caelestia-aw)** (`AdiAmbassador`) — Community Caelestia extensions and component inspiration.
+- **[Caelestia Live Wallpapers Integration](https://github.com/SunnydeuS/Caelestia-Live-Wallpapers-Integration)** (`SunnydeuS`) — Live video wallpaper pipeline and preview integration ideas for Caelestia.
+- **[Wallestile](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — Wallpaper selector and tiling/style workflow inspiration.
+- **Cykler** — Caelestia-based Quickshell customizations and layout inspiration.
+
+---
+
+## License
+
+Maintained by **[@Pratyush283p](https://github.com/Pratyush283p)**. Licensed under the [GNU General Public License v3.0](LICENSE).
