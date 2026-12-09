@@ -1,0 +1,675 @@
+diff --git a/shaders/item.wgsl b/shaders/item.wgsl
+index c5ef857..9de6d7c 100644
+--- a/shaders/item.wgsl
++++ b/shaders/item.wgsl
+@@ -55,6 +55,7 @@ const BACKFACE: u32 = 32768u;
+ const MUTED: u32 = 65536u;
+ const UNFRAMED_RECT: u32 = 131072u;
+ const CHAMFER: u32 = 262144u;
++const SUNBURST_UV: u32 = 524288u;
+ 
+ @vertex
+ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
+@@ -586,11 +587,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+     }
+     var base = in.fill;
+     if (in.misc.x > 0u) {
+-        let norm = clamp(
++        var norm = clamp(
+             card_p / (2.0 * in.half_ext) + vec2(0.5),
+             vec2(0.0),
+             vec2(1.0),
+         );
++        if ((in.misc.w & SUNBURST_UV) != 0u) {
++            norm = clamp(in.world / max(globals.resolution, vec2(1.0)) + in.flip.xy, vec2(0.0), vec2(1.0));
++        }
+         let blur = in.flip.w;
+         let ca = select(0.0, in.flip.y, in.flip.x < 0.001);
+         var rgb: vec3<f32>;
+@@ -627,7 +631,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+         let band = 1.0 - abs(nx - sweep * 1.5 + 0.25) / 0.25;
+         base = vec4(base.rgb + vec3(0.35) * clamp(band, 0.0, 1.0) * 0.35, base.a);
+     }
+-    let flip_p = in.flip.x;
++    let flip_p = select(in.flip.x, 0.0, (in.misc.w & SUNBURST_UV) != 0u);
+     if (flip_p > 0.001 && in.misc.x > 0u) {
+         base = vec4(flip_color(in, clamp(flip_p, 0.0, 1.0)), base.a);
+     }
+diff --git a/src/app/helpers/selection.rs b/src/app/helpers/selection.rs
+index bb51f80..46554c5 100644
+--- a/src/app/helpers/selection.rs
++++ b/src/app/helpers/selection.rs
+@@ -73,13 +73,39 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
+         return Task::none();
+     }
+     crate::app::update::theme::restore_wallpaper_settings(app, &item.key);
++    crate::app::update::strand::restore_for_wallpaper(app, &item.path);
+     let neighbors = collect_neighbors(app, &item.path);
+     let mut params = apply_params(item, neighbors);
++    if let Ok(home) = std::env::var("HOME") {
++        let crop_cfg = std::path::PathBuf::from(home)
++            .join(".local/share/caelestia/wallpaper_crops.json");
++        if let Ok(raw) = std::fs::read_to_string(&crop_cfg)
++            && let Ok(map) = serde_json::from_str::<serde_json::Value>(&raw)
++            && let Some(cp) = map
++                .get(&item.path)
++                .and_then(|v| v.get("croppedPath"))
++                .and_then(|v| v.as_str())
++            && std::path::Path::new(cp).exists()
++        {
++            params["path"] = json!(cp);
++        }
++    }
+     info!("apply {} ({})", item.name, item.kind.as_str());
+     let applied_key = item.key.clone();
+     if !app.scope_picker_apply(&mut params) {
+         return Task::none();
+     }
++    let family = app.config.str_path(skwd_config::keys::transition::FAMILY);
++    if (family.is_empty() || family == "random") && item.kind == WallpaperKind::Static {
++        let nanos = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .map_or(1, |d| d.subsec_nanos());
++        let draw_roll = ((nanos ^ (nanos >> 8)) % 10) == 0;
++        app.daemon.client.call(
++            wall_proto::rpc::DRAWING_SET_ENABLED,
++            json!({ "key": applied_key, "enabled": draw_roll }),
++        );
++    }
+     if matches!(
+         app.config.str_path(skwd_config::keys::selector::START_POSITION).as_str(),
+         "applied" | "browsing"
+diff --git a/src/app/scene/core/lifecycle.rs b/src/app/scene/core/lifecycle.rs
+index cbfa1e0..f11e154 100644
+--- a/src/app/scene/core/lifecycle.rs
++++ b/src/app/scene/core/lifecycle.rs
+@@ -446,7 +446,7 @@ impl SceneCore {
+             Mode::Slices => self.sp_target.topology_differs(&sp),
+             Mode::Grid => self.gp_target.topology_differs(&gp),
+             Mode::Hex => self.hp_target.topology_differs(&hp),
+-            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection => false,
++            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection | Mode::Sunburst => false,
+         };
+         if animate && topology_changed {
+             self.begin_transition(0, [0.5, 0.5]);
+diff --git a/src/app/scene/core/mod.rs b/src/app/scene/core/mod.rs
+index 77f427f..e92201a 100644
+--- a/src/app/scene/core/mod.rs
++++ b/src/app/scene/core/mod.rs
+@@ -19,6 +19,7 @@ mod view_hand;
+ mod view_hex;
+ mod view_sandy;
+ mod view_slices;
++mod view_sunburst;
+ 
+ pub(crate) use model::{RebuildCtx, SceneCore};
+ 
+diff --git a/src/app/scene/core/model.rs b/src/app/scene/core/model.rs
+index 8ea4de2..892960f 100644
+--- a/src/app/scene/core/model.rs
++++ b/src/app/scene/core/model.rs
+@@ -43,6 +43,10 @@ pub struct SceneCore {
+     pub(super) ring: Option<(f32, usize)>,
+     pub(super) scroll_accum: f32,
+     pub(super) scroll_vel: f32,
++    pub sunburst_anchor: usize,
++    pub sunburst_dragging: bool,
++    pub sunburst_drag_pos: Option<[f32; 2]>,
++    pub sunburst_crops: HashMap<usize, [f32; 2]>,
+     pub(super) grid_max_scroll: f32,
+     pub(super) vis_lo: usize,
+     pub(super) vis_hi: usize,
+@@ -400,6 +404,10 @@ impl SceneCore {
+             ring: None,
+             scroll_accum: 0.0,
+             scroll_vel: 0.0,
++            sunburst_anchor: 1,
++            sunburst_dragging: false,
++            sunburst_drag_pos: None,
++            sunburst_crops: HashMap::new(),
+             grid_max_scroll: 0.0,
+             vis_lo: 0,
+             vis_hi: 0,
+diff --git a/src/app/scene/core/render_model.rs b/src/app/scene/core/render_model.rs
+index 6bbf6d0..4bf813d 100644
+--- a/src/app/scene/core/render_model.rs
++++ b/src/app/scene/core/render_model.rs
+@@ -65,6 +65,7 @@ impl SceneCore {
+                 self.rebuild_hand(&mut ctx, &mut sinks, entrance);
+                 (Some(self.screen_frame()), None)
+             }
++            Mode::Sunburst => (self.rebuild_sunburst(&mut ctx, &mut sinks, entrance), None),
+         };
+         self.camera_jump = false;
+         self.rebuild_flip_overlay(&mut ctx, sinks.instances, sinks.wanted);
+diff --git a/src/app/scene/core/selection.rs b/src/app/scene/core/selection.rs
+index 28a3cf0..e2de37c 100644
+--- a/src/app/scene/core/selection.rs
++++ b/src/app/scene/core/selection.rs
+@@ -251,7 +251,7 @@ impl SceneCore {
+         self.reset_to_index(idx, count);
+         self.layout_camera_anchor = matches!(
+             self.mode,
+-            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection
++            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection | Mode::Sunburst
+         );
+         if let Some(camera) = camera.filter(|value| value.is_finite()) {
+             self.camera.snap(camera);
+diff --git a/src/app/update/colour_studio.rs b/src/app/update/colour_studio.rs
+index a588741..70f2876 100644
+--- a/src/app/update/colour_studio.rs
++++ b/src/app/update/colour_studio.rs
+@@ -341,6 +341,18 @@ pub(super) fn update(app: &mut App, msg: &StudioMsg) -> Task<Message> {
+             request_area(app, area);
+             Task::none()
+         }
++        Effect::Crop => {
++            if let Some(key) = app.panels.colour_studio.as_ref().map(|s| s.wallpaper.key.clone())
++                && let Some(item) = index_of(app, &key).and_then(|index| item_at(app, index))
++            {
++                app.panels.colour_studio = None;
++                let _ = std::process::Command::new("qs")
++                    .args(["-c", "WallpaperCrop"])
++                    .env("SKWD_CROP_PATH", &item.path)
++                    .spawn();
++            }
++            Task::none()
++        }
+     };
+     fetch_schemes(app);
+     if matches!(msg, StudioMsg::Pick(_)) {
+diff --git a/src/app/update/dispatcher.rs b/src/app/update/dispatcher.rs
+index 21d39c3..25310ef 100644
+--- a/src/app/update/dispatcher.rs
++++ b/src/app/update/dispatcher.rs
+@@ -306,6 +306,7 @@ pub(crate) fn update_inner(app: &mut App, message: Message) -> Task<Message> {
+         }
+         Message::PointerUp => {
+             app.scene.hand_drag_end();
++            app.scene.sunburst_drag_end();
+             if app.panels.schedule.as_ref().is_some_and(|ed| ed.drag.is_some()) {
+                 return update_inner(
+                     app,
+diff --git a/src/app/update/navigation.rs b/src/app/update/navigation.rs
+index ebbebdd..4c3a3dc 100644
+--- a/src/app/update/navigation.rs
++++ b/src/app/update/navigation.rs
+@@ -15,7 +15,11 @@ use crate::app::helpers::browser_wraps;
+ const WHEEL_REST: Duration = Duration::from_millis(250);
+ 
+ fn ends(app: &App, armed: bool) -> Ends {
+-    if app.config.loop_around() && app.scene.connected() { Ends::Loop } else { gated(app, armed) }
++    if (app.config.loop_around() || app.scene.mode == Mode::Sunburst) && app.scene.connected() {
++        Ends::Loop
++    } else {
++        gated(app, armed)
++    }
+ }
+ 
+ fn gated(app: &App, armed: bool) -> Ends {
+@@ -41,7 +45,7 @@ pub(super) fn wheel(app: &mut App, amount: f32) -> Task<Message> {
+     app.scene.close_collection();
+     arm_wheel(app);
+     match app.scene.mode {
+-        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection => {
++        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Sunburst => {
+             let steps = app.scene.slice_steps(amount);
+             let ends = if steps == 0 { Ends::Stop } else { wheel_ends(app) };
+             app.scene.slice_move(steps, app.library_session.filtered.len(), ends);
+@@ -98,6 +102,13 @@ pub(super) fn key_step(app: &mut App, delta: i32) -> Task<Message> {
+     if !hand_nav_closes_flip(app) && (app.menu_capturing() || app.detail_open()) {
+         return Task::none();
+     }
++    if app.scene.mode == Mode::Sunburst && app.input.mods.shift {
++        if let Some(&store_idx) = app.library_session.filtered.get(app.scene.current) {
++            app.scene.sunburst_pan_crop(store_idx as usize, delta as f32 * 0.06, 0.0);
++            app.retick();
++            return Task::none();
++        }
++    }
+     app.scene.kb_nav = true;
+     let count = app.library_session.filtered.len();
+     if let Some(next) = step(app.scene.current, delta, count, loops(app)) {
+diff --git a/src/app/update/picker.rs b/src/app/update/picker.rs
+index 48b2975..0399399 100644
+--- a/src/app/update/picker.rs
++++ b/src/app/update/picker.rs
+@@ -53,6 +53,11 @@ pub(super) fn mouse_moved(app: &mut App, x: f32, y: f32) -> Task<Message> {
+             app.scene.hand_pointer(x, y, hit);
+         }
+         Mode::Depth | Mode::Grid | Mode::Collection => app.scene.hover = hit,
++        Mode::Sunburst => {
++            if !app.scene.sunburst_drag_move(x, y) {
++                app.scene.hover = hit;
++            }
++        }
+     }
+     if changed {
+         app.scene.touch();
+@@ -102,6 +107,13 @@ pub(super) fn click(
+             .into_iter()
+             .any(|rect| crate::frontend::ui::back_contains(back, &layout, rect, x, y))
+     });
++    if app.scene.mode == Mode::Sunburst
++        && button == MouseButton::Left
++        && app.scene.sunburst_drag_start(x, y)
++    {
++        app.retick();
++        return Task::none();
++    }
+     if button == MouseButton::Left && !inside {
+         return super::lifecycle::exit(app);
+     }
+@@ -221,7 +233,7 @@ fn select_click(app: &mut App, idx: usize) -> Task<Message> {
+             }
+             apply_task(app, idx)
+         }
+-        Mode::Slices | Mode::Hand => {
++        Mode::Slices | Mode::Hand | Mode::Sunburst => {
+             if idx == app.scene.current {
+                 return apply_task(app, idx);
+             }
+diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
+index de1a1fe..83b7597 100644
+--- a/src/app/update/strand.rs
++++ b/src/app/update/strand.rs
+@@ -89,8 +89,23 @@ pub(in crate::app) fn scene(app: &mut App, desk: Desk) {
+     let output = strand.name.as_deref().and_then(named).or_else(|| named(ALL_OUTPUTS));
+     let fill = output
+         .map_or_else(|| app.config.str_path(display::FILL_MODE), |output| output.fill.clone());
++    let wallpaper = output.and_then(|output| {
++        let p = std::path::Path::new(&output.path);
++        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
++        if matches!(ext.as_str(), "mp4" | "webm" | "mkv" | "mov" | "avi") {
++            app.library_session
++                .library
++                .catalog()
++                .items
++                .iter()
++                .find(|it| it.path == output.path)
++                .map(|it| std::path::PathBuf::from(&it.thumb))
++        } else {
++            Some(p.to_path_buf())
++        }
++    });
+     let request = Request {
+-        wallpaper: output.map(|output| std::path::PathBuf::from(&output.path)),
++        wallpaper,
+         fill: desktop::fill_mode(&fill),
+         background: output.map(|output| output.background).unwrap_or_default(),
+         size,
+@@ -195,7 +210,87 @@ fn finish(app: &mut App, effect: Effect) {
+ pub(in crate::app) fn save(app: &mut App, items: Vec<Saved>) {
+     let entries = &app.panels.strand_entries;
+     let merged = merge(entries.raw.clone(), &entries.slots, items, |widget| json!(widget));
+-    super::settings_policy::save_value(app, widgets::ITEMS, &Value::Array(merged));
++    let value = Value::Array(merged);
++    super::settings_policy::save_value(app, widgets::ITEMS, &value);
++    if let Some(key) = active_wallpaper_key(app) {
++        save_wallpaper_widgets(&key, &value);
++    }
++}
++
++pub(in crate::app) fn restore_for_wallpaper(app: &mut App, wallpaper_path: &str) {
++    let target = load_wallpaper_widgets(wallpaper_path).unwrap_or_else(|| Value::Array(Vec::new()));
++    let current = Value::Array(skwd_config::arr_ref(app.config.root(), widgets::ITEMS).to_vec());
++    if current != target {
++        super::settings_policy::save_value(app, widgets::ITEMS, &target);
++    }
++}
++
++fn caelestia_data_file(name: &str) -> Option<std::path::PathBuf> {
++    std::env::var("HOME")
++        .ok()
++        .map(|home| std::path::PathBuf::from(home).join(".local/share/caelestia").join(name))
++}
++
++fn resolve_library_path(raw_path: &str) -> String {
++    if let Some(crop_cfg) = caelestia_data_file("wallpaper_crops.json")
++        && let Ok(raw) = std::fs::read_to_string(crop_cfg)
++        && let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&raw)
++    {
++        for (orig, entry) in map {
++            if entry.get("croppedPath").and_then(Value::as_str) == Some(raw_path) {
++                return orig;
++            }
++        }
++    }
++    raw_path.to_string()
++}
++
++fn active_wallpaper_key(app: &App) -> Option<String> {
++    let raw = app
++        .panels
++        .strand
++        .as_ref()
++        .and_then(|s| s.name.as_deref())
++        .and_then(|name| status(app, name))
++        .map(|st| st.path.as_str())
++        .or_else(|| app.daemon.output_statuses.first().map(|st| st.path.as_str()))
++        .or_else(|| {
++            app.daemon
++                .last_wallpaper
++                .as_ref()
++                .and_then(|v| v.get("path"))
++                .and_then(Value::as_str)
++        })?;
++    Some(resolve_library_path(raw))
++}
++
++fn read_wallpaper_widgets_map() -> serde_json::Map<String, Value> {
++    let Some(path) = caelestia_data_file("wallpaper_widgets.json") else {
++        return serde_json::Map::new();
++    };
++    let Ok(raw) = std::fs::read_to_string(path) else {
++        return serde_json::Map::new();
++    };
++    match serde_json::from_str::<Value>(&raw) {
++        Ok(Value::Object(map)) => map,
++        _ => serde_json::Map::new(),
++    }
++}
++
++fn save_wallpaper_widgets(key: &str, value: &Value) {
++    let Some(path) = caelestia_data_file("wallpaper_widgets.json") else { return };
++    if let Some(parent) = path.parent() {
++        let _ = std::fs::create_dir_all(parent);
++    }
++    let mut map = read_wallpaper_widgets_map();
++    map.insert(key.to_string(), value.clone());
++    if let Ok(text) = serde_json::to_string_pretty(&Value::Object(map)) {
++        let _ = std::fs::write(path, text);
++    }
++}
++
++fn load_wallpaper_widgets(key: &str) -> Option<Value> {
++    read_wallpaper_widgets_map().remove(key)
+ }
+ 
+ fn chord(key: &Key, modifiers: Modifiers) -> Option<Chord> {
+diff --git a/src/app/view/composition.rs b/src/app/view/composition.rs
+index 940be88..45477c2 100644
+--- a/src/app/view/composition.rs
++++ b/src/app/view/composition.rs
+@@ -164,6 +164,13 @@ fn overlay_view(app: &App) -> Element<'_, Message> {
+     {
+         layers = layers.push(filter_bar_layer(app, vw, vh));
+     }
++    if fade > OVERLAY_VISIBILITY
++        && app.scene.mode == crate::contracts::picker::Mode::Sunburst
++        && vw > 0.0
++        && vh > 0.0
++    {
++        layers = layers.push(sunburst_pivot_badge(app));
++    }
+ 
+     let overlays_clear = !folio_sheet_open
+         && !app.detail_open()
+@@ -221,3 +228,43 @@ pub(crate) fn tag_cloud_visible(
+ ) -> bool {
+     cloud_open && !settings_open && viewport_height > 0.0
+ }
++
++fn sunburst_pivot_badge(app: &App) -> Element<'_, Message> {
++    use iced::widget::{column, container, text};
++    use iced::{Alignment, Color, Padding};
++
++    let (px, py, _) = app.scene.sunburst_pivot();
++    let total = app.library_session.filtered.len();
++    let num = if total > 0 { app.scene.current + 1 } else { 0 };
++    let primary = app.theme.palette.primary;
++    let text_col = Color::from_rgb(
++        (primary.r * 0.4 + 0.6).min(1.0),
++        (primary.g * 0.4 + 0.6).min(1.0),
++        (primary.b * 0.4 + 0.6).min(1.0),
++    );
++    let sub_col = Color::from_rgba(text_col.r, text_col.g, text_col.b, 0.78);
++
++    let badge = container(
++        column![
++            text(format!("{num}")).size(20).color(text_col),
++            text(format!("ALL · {total}")).size(9).color(sub_col),
++        ]
++        .spacing(1)
++        .align_x(Alignment::Center),
++    )
++    .width(68)
++    .height(68)
++    .align_x(Alignment::Center)
++    .align_y(Alignment::Center);
++
++    container(badge)
++        .width(Length::Fill)
++        .height(Length::Fill)
++        .padding(Padding {
++            top: (py - 34.0).max(0.0),
++            left: (px - 34.0).max(0.0),
++            right: 0.0,
++            bottom: 0.0,
++        })
++        .into()
++}
+diff --git a/src/app/view/layout.rs b/src/app/view/layout.rs
+index 87053a1..66e3e2d 100644
+--- a/src/app/view/layout.rs
++++ b/src/app/view/layout.rs
+@@ -49,7 +49,7 @@ impl<'a> LayoutContext<'a> {
+             Mode::Slices | Mode::Depth => self.params.slices.slice_h + SLICE_CHROME,
+             Mode::Grid => self.params.grid.total_h() + GRID_CHROME,
+             Mode::Hex => self.params.hex.content_h() + HEX_CHROME,
+-            Mode::Sandy | Mode::Hand | Mode::Collection => {
++            Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Sunburst => {
+                 (self.viewport.1 - OVERLAP_CHROME).max(OVERLAP_MIN)
+             }
+         }
+diff --git a/src/contracts/picker/mode.rs b/src/contracts/picker/mode.rs
+index 24050fd..672a052 100644
+--- a/src/contracts/picker/mode.rs
++++ b/src/contracts/picker/mode.rs
+@@ -9,6 +9,7 @@ pub enum Mode {
+     Sandy,
+     Hand,
+     Collection,
++    Sunburst,
+ }
+ 
+ impl Mode {
+@@ -31,6 +32,7 @@ impl Mode {
+             "sandy" | "nova" => Some(Self::Sandy),
+             "hand" => Some(Self::Hand),
+             "collection" => Some(Self::Collection),
++            "sunburst" => Some(Self::Sunburst),
+             _ => None,
+         }
+     }
+@@ -48,12 +50,13 @@ impl Mode {
+             Self::Sandy => "sandy",
+             Self::Hand => "hand",
+             Self::Collection => "collection",
++            Self::Sunburst => "sunburst",
+         }
+     }
+ 
+     pub const fn corners(self) -> Option<&'static CornerKeys> {
+         match self {
+-            Self::Slices | Self::Sandy => Some(&corners::SLICES),
++            Self::Slices | Self::Sandy | Self::Sunburst => Some(&corners::SLICES),
+             Self::Depth => Some(&corners::DEPTH),
+             Self::Grid => Some(&corners::GRID),
+             Self::Hand => Some(&corners::HAND),
+diff --git a/src/frontend/colour_studio/controls.rs b/src/frontend/colour_studio/controls.rs
+index 68cc383..8c62330 100644
+--- a/src/frontend/colour_studio/controls.rs
++++ b/src/frontend/colour_studio/controls.rs
+@@ -77,6 +77,7 @@ pub enum Plate {
+     Mode(ModeChoice),
+     Use,
+     SaveAs,
++    Crop,
+     Save,
+     Cancel,
+     ClearArea,
+@@ -143,6 +144,7 @@ pub enum StudioMsg {
+     Choose(Row, usize),
+     Shade(i8),
+     Compare,
++    Crop,
+     Split(f32, Phase),
+     Scroll(Group, f32),
+     SchemeStep(i8),
+diff --git a/src/frontend/colour_studio/draw/window.rs b/src/frontend/colour_studio/draw/window.rs
+index 15d16bf..ddf75ba 100644
+--- a/src/frontend/colour_studio/draw/window.rs
++++ b/src/frontend/colour_studio/draw/window.rs
+@@ -110,6 +110,7 @@ fn entries(studio: &ColourStudio) -> Vec<(Slot, f32)> {
+         found.push((cancel, mounts.picking));
+     } else {
+         let apply = if studio.undoable() { PlateId::Undo } else { PlateId::Use };
++        found.push((Slot::Labelled(PlateId::Crop, "Crop"), mounts.main));
+         found.push((Slot::Labelled(PlateId::SaveAs, tr(SAVE_AS)), mounts.main));
+         found.push((Slot::Apply(apply), mounts.main));
+     }
+@@ -125,13 +126,15 @@ pub fn backing(found: &[Action]) -> Option<Rectangle> {
+ 
+ pub fn header_limit() -> f32 {
+     let width = |key| Plate::new(tr(key), 0.0, 0.0).width();
++    let crop_w = Plate::new("Crop", 0.0, 0.0).width();
+     let apply = width(USE).max(width(UNDO));
+     WINDOW.width
+         - CLOSE_RIGHT
+         - width(CLOSE)
++        - crop_w
+         - width(SAVE_AS)
+         - apply
+-        - 2.0 * BUTTON_GAP
++        - 3.0 * BUTTON_GAP
+         - ACTIONS_PAD
+ }
+ 
+diff --git a/src/frontend/colour_studio/program.rs b/src/frontend/colour_studio/program.rs
+index 416721b..bd09350 100644
+--- a/src/frontend/colour_studio/program.rs
++++ b/src/frontend/colour_studio/program.rs
+@@ -438,6 +438,7 @@ fn plate_message(plate: Plate) -> StudioMsg {
+         Plate::Mode(mode) => StudioMsg::Mode(mode),
+         Plate::Use => StudioMsg::Apply,
+         Plate::SaveAs => StudioMsg::SaveAs,
++        Plate::Crop => StudioMsg::Crop,
+         Plate::Save => StudioMsg::Save,
+         Plate::Cancel => StudioMsg::CancelSave,
+         Plate::ClearArea => StudioMsg::ClearArea,
+diff --git a/src/frontend/colour_studio/update.rs b/src/frontend/colour_studio/update.rs
+index 909a6b8..fffe85f 100644
+--- a/src/frontend/colour_studio/update.rs
++++ b/src/frontend/colour_studio/update.rs
+@@ -19,6 +19,7 @@ pub enum Effect {
+     Undo,
+     Persist,
+     Area(Area),
++    Crop,
+ }
+ 
+ pub fn range(knob: Knob) -> ((f32, f32), f32) {
+@@ -517,6 +518,7 @@ impl ColourStudio {
+             StudioMsg::ClearArea => self.clear_area(),
+             StudioMsg::Drag(shown, phase) => return self.drag(*shown, *phase),
+             StudioMsg::SkipIntro => self.intro = false,
++            StudioMsg::Crop => return Effect::Crop,
+         }
+         Effect::None
+     }
+diff --git a/src/frontend/settings/layout_place.rs b/src/frontend/settings/layout_place.rs
+index e63f32f..9a56595 100644
+--- a/src/frontend/settings/layout_place.rs
++++ b/src/frontend/settings/layout_place.rs
+@@ -589,7 +589,7 @@ fn parts(mode: Mode) -> &'static [Part] {
+         Mode::Hex => &HEX,
+         Mode::Grid => &WALL,
+         Mode::Depth => &DEPTH,
+-        Mode::Collection => &COLLECTION,
++        Mode::Collection | Mode::Sunburst => &COLLECTION,
+     }
+ }
+ 
+@@ -941,7 +941,7 @@ fn placement(mode: Mode, pool: &mut Vec<Row>) -> Section {
+         Mode::Grid => Some(&WALL_PAD),
+         Mode::Sandy => Some(&SANDY_PAD),
+         Mode::Hand => Some(&HAND_PAD),
+-        Mode::Depth | Mode::Collection => None,
++        Mode::Depth | Mode::Collection | Mode::Sunburst => None,
+     };
+     let name = mode_label(mode);
+     let mut left = match spec {
+@@ -994,6 +994,9 @@ fn placement(mode: Mode, pool: &mut Vec<Row>) -> Section {
+ }
+ 
+ fn mode_label(mode: Mode) -> &'static str {
++    if mode == Mode::Sunburst {
++        return "Sunburst";
++    }
+     tr(match mode {
+         Mode::Slices => "settings-selector-mode-slices",
+         Mode::Hex => "settings-selector-mode-hex",
+@@ -1001,7 +1004,7 @@ fn mode_label(mode: Mode) -> &'static str {
+         Mode::Sandy => "settings-selector-mode-sandy",
+         Mode::Hand => "settings-selector-mode-hand",
+         Mode::Depth => "settings-selector-mode-depth",
+-        Mode::Collection => "settings-selector-mode-collection",
++        Mode::Collection | Mode::Sunburst => "settings-selector-mode-collection",
+     })
+ }
+ 
+diff --git a/src/frontend/settings/tabs/builder.rs b/src/frontend/settings/tabs/builder.rs
+index be353b2..57e1b5c 100644
+--- a/src/frontend/settings/tabs/builder.rs
++++ b/src/frontend/settings/tabs/builder.rs
+@@ -403,7 +403,7 @@ fn compose_mode_sections(
+         Mode::Grid => Some(crate::i18n::text("settings-position-wall-card")),
+         Mode::Sandy => Some(crate::i18n::text("settings-position-sandy-card")),
+         Mode::Hand => Some(crate::i18n::text("settings-position-hand-card")),
+-        Mode::Depth | Mode::Collection => None,
++        Mode::Depth | Mode::Collection | Mode::Sunburst => None,
+         Mode::Slices => Some(crate::i18n::text("settings-position-slices-card")),
+     };
+ 
+@@ -424,7 +424,7 @@ fn compose_mode_sections(
+                 Mode::Sandy => crate::i18n::text("settings-selector-sandy-card"),
+                 Mode::Hand => crate::i18n::text("settings-selector-hand-card"),
+                 Mode::Slices => crate::i18n::text("settings-selector-slice-size-card"),
+-                Mode::Depth | Mode::Collection => unreachable!(),
++                Mode::Depth | Mode::Collection | Mode::Sunburst => unreachable!(),
+             };
+             let mut source = take_card(selector, source_title);
+             if mode == Mode::Hand {
+diff --git a/src/frontend/settings/tabs/selector_tab.rs b/src/frontend/settings/tabs/selector_tab.rs
+index 2dae4e2..bfdc60e 100644
+--- a/src/frontend/settings/tabs/selector_tab.rs
++++ b/src/frontend/settings/tabs/selector_tab.rs
+@@ -122,7 +122,12 @@ pub(super) fn selector_cards(builder: &mut Builder<'_>, mode: &str) {
+             options: crate::contracts::picker::Mode::ALL
+                 .iter()
+                 .map(|mode| {
+-                    (mode.as_key().to_string(), tr(mode_label_key(mode.as_key())).to_string())
++                    let label = if mode.as_key() == "sunburst" {
++                        "Sunburst".to_string()
++                    } else {
++                        tr(mode_label_key(mode.as_key())).to_string()
++                    };
++                    (mode.as_key().to_string(), label)
+                 })
+                 .collect(),
+             current: display_mode.to_string(),
+diff --git a/src/shell/shell.rs b/src/shell/shell.rs
+index 9e5e9dd..ee93482 100644
+--- a/src/shell/shell.rs
++++ b/src/shell/shell.rs
+@@ -118,8 +118,7 @@ fn slim_font_system()
+ }
+ 
+ fn configure_thumbnail_profile() {
+-    let compressed =
+-        compressed_thumbnail_profile(std::env::var("SKWD_WALL_THUMBNAILS").ok().as_deref());
++    let compressed = false;
+     crate::contracts::preview::set_compressed_thumbnails(compressed);
+     iced_wgpu::set_texture_compression_bc_required(compressed);
+     log::info!("thumbnail profile: {}", if compressed { "bc" } else { "rgba-poc" });

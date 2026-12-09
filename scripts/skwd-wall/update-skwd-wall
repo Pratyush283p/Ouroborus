@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PATCH_FILE="$HOME/.local/share/caelestia/skwd-custom.patch"
+BUILD_ROOT="/tmp/skwd-update-build"
+BIN_DIR="$HOME/.local/bin"
+
+echo "[*] Preparing clean skwd-wall update workspace..."
+rm -rf "$BUILD_ROOT"
+mkdir -p "$BUILD_ROOT"
+
+git clone --depth 1 https://github.com/liixini/skwd-wall.git "$BUILD_ROOT/skwd-wall"
+git clone --depth 1 https://github.com/liixini/skwd-deck.git "$BUILD_ROOT/skwd-deck"
+git clone --depth 1 https://github.com/liixini/skwd-lens.git "$BUILD_ROOT/skwd-lens"
+git clone --depth 1 https://github.com/liixini/skwd-paper.git "$BUILD_ROOT/skwd-paper"
+
+if [[ -f "$PATCH_FILE" ]]; then
+    echo "[*] Applying custom features patch ($PATCH_FILE)..."
+    git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_FILE"
+fi
+
+USE_TMP_RUST=false
+if ! command -v cargo >/dev/null 2>&1; then
+    USE_TMP_RUST=true
+    export RUSTUP_HOME="/tmp/skwd-rustup"
+    export CARGO_HOME="/tmp/skwd-cargo"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal
+    export PATH="$CARGO_HOME/bin:$PATH"
+fi
+
+echo "[*] Building updated skwd-wall-v2..."
+(cd "$BUILD_ROOT/skwd-wall" && cargo build --release --bin skwd-wall)
+
+cp -f "$BUILD_ROOT/skwd-wall/target/release/skwd-wall" "$BIN_DIR/skwd-wall-v2"
+chmod +x "$BIN_DIR/skwd-wall-v2"
+ln -sf "$BIN_DIR/skwd-wall-v2" "$BIN_DIR/skwd-wall"
+
+echo "[*] Cleaning temporary build & Rust files..."
+rm -rf "$BUILD_ROOT"
+if [[ "$USE_TMP_RUST" == true ]]; then
+    rm -rf /tmp/skwd-rustup /tmp/skwd-cargo
+fi
+
+echo "[✓] skwd-wall-v2 updated cleanly with all custom features preserved!"
