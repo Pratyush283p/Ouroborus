@@ -15,9 +15,9 @@ Singleton {
 
     readonly property var trackedRepos: [
         { id: "caelestia", name: "Caelestia Shell", repo: "caelestia-dots/shell", branch: "main", updater: "" },
-        { id: "skwd-wall", name: "skwd-wall (3D Selector)", repo: "liixini/skwd-wall", branch: "main", updater: "skwd" },
+        { id: "skwd-wall", name: "skwd-wall", repo: "liixini/skwd-wall", branch: "main", updater: "skwd" },
         { id: "anserin", name: "Anserin", repo: "lukpednoi/Anserin", branch: "main", updater: "" },
-        { id: "wallestile", name: "Wallestile", repo: "coderPriyanshu007/Wallestile", branch: "main", updater: "" },
+        { id: "wallestile", name: "Wallestile (3D Wallpaper Store)", repo: "coderPriyanshu007/Wallestile", branch: "main", updater: "" },
         { id: "caelestia-aw", name: "caelestia-aw", repo: "AdiAmbassador/caelestia-aw", branch: "main", updater: "" },
         { id: "live-wallpapers", name: "Live Wallpapers Integration", repo: "SunnydeuS/Caelestia-Live-Wallpapers-Integration", branch: "main", updater: "" }
     ]

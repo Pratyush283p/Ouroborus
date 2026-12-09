@@ -115,11 +115,11 @@ Ouroborus/
 Ouroborus Shell builds directly on the work and ideas of several open-source projects and contributors:
 
 - **[Caelestia Shell](https://github.com/caelestia-dots/shell)** (`caelestia-dots`) — Upstream Quickshell desktop shell foundation, Material 3 architecture, and GPL-3.0 codebase.
-- **[skwd-wall (3D Wallpaper Selector)](https://github.com/liixini/skwd-wall)** (`liixini`) — 3D / animated wallpaper selector & engine, Drawing transitions, Colour Studio, and desktop depth widget system.
+- **[skwd-wall](https://github.com/liixini/skwd-wall)** (`liixini`) — Animated wallpaper engine, slice/depth selector, Drawing transitions, Colour Studio, and desktop depth widget system.
 - **[Anserin](https://github.com/lukpednoi/Anserin)** (`lukpednoi`) — Notch island, UI layout patterns, and shell refinements.
 - **[caelestia-aw](https://github.com/AdiAmbassador/caelestia-aw)** (`AdiAmbassador`) — Community Caelestia extensions and component inspiration.
 - **[Caelestia Live Wallpapers Integration](https://github.com/SunnydeuS/Caelestia-Live-Wallpapers-Integration)** (`SunnydeuS`) — Live video wallpaper pipeline and preview integration ideas for Caelestia.
-- **[Wallestile](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — Wallpaper selector and tiling/style workflow inspiration.
+- **[Wallestile (3D Wallpaper Store)](https://github.com/coderPriyanshu007/Wallestile)** (`coderPriyanshu007`) — 3D wallpaper selector & store integration (`SUPER + B`).
 - **Cykler** — Caelestia-based Quickshell customizations and layout inspiration.
 - **Antigravity (Google DeepMind)** — AI coding assistant used for architecture, QML/Rust integrations, debugging, and update tooling.
 
