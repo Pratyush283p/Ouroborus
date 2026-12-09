@@ -299,6 +299,102 @@ PageBase {
             font: Tokens.font.mono.small
         }
 
+        // Upstream & Integrated Projects
+        SectionHeader {
+            text: Tr.tr("Upstream & Integrated Projects")
+        }
+
+        Repeater {
+            model: UpdateChecker.trackedRepos
+
+            ConnectedRect {
+                id: upstreamRow
+
+                required property var modelData
+                required property int index
+
+                readonly property var st: UpdateChecker.statusFor(modelData.id)
+
+                Layout.fillWidth: true
+                first: index === 0
+                last: index === UpdateChecker.trackedRepos.length - 1
+                implicitHeight: upstreamLayout.implicitHeight + Tokens.padding.large * 2
+
+                RowLayout {
+                    id: upstreamLayout
+
+                    anchors.fill: parent
+                    anchors.margins: Tokens.padding.large
+                    spacing: Tokens.spacing.large
+
+                    MaterialIcon {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: upstreamRow.st.hasUpdate ? "new_releases" : upstreamRow.st.error ? "warning" : "check_circle"
+                        fontStyle: Tokens.font.icon.medium
+                        color: upstreamRow.st.hasUpdate ? Colours.palette.m3primary : upstreamRow.st.error ? Colours.palette.m3error : Colours.palette.m3outline
+                    }
+
+                    ColumnLayout {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        spacing: 2
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: `${upstreamRow.modelData.name} (${upstreamRow.modelData.repo})`
+                            font: Tokens.font.body.small
+                            elide: Text.ElideRight
+                        }
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: upstreamRow.st.error ? upstreamRow.st.error : upstreamRow.st.sha ? `${upstreamRow.st.sha} · ${upstreamRow.st.message}${upstreamRow.st.date ? " (" + root.formatDate(upstreamRow.st.date) + ")" : ""}` : UpdateChecker.checkPending ? Tr.tr("Checking...") : Tr.tr("Not checked yet")
+                            color: Colours.palette.m3outline
+                            font: Tokens.font.label.small
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    TextButton {
+                        visible: upstreamRow.modelData.updater === "skwd"
+                        text: Tr.tr("Update")
+                        type: upstreamRow.st.hasUpdate ? TextButton.Filled : TextButton.Tonal
+                        onClicked: UpdateChecker.runSkwdUpdate()
+                    }
+
+                    TextButton {
+                        visible: upstreamRow.st.hasUpdate
+                        text: Tr.tr("Mark seen")
+                        type: TextButton.Text
+                        onClicked: UpdateChecker.markSeen(upstreamRow.modelData.id)
+                    }
+
+                    TextButton {
+                        text: Tr.tr("Commits")
+                        type: TextButton.Tonal
+                        onClicked: UpdateChecker.openRepo(upstreamRow.modelData.repo)
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: Tokens.spacing.small
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            TextButton {
+                text: UpdateChecker.checkPending ? Tr.tr("Checking upstreams...") : Tr.tr("Check all upstreams")
+                type: TextButton.Tonal
+                enabled: !UpdateChecker.checkPending
+                onClicked: UpdateChecker.check()
+            }
+        }
+
         // CachyOS System Package Manager
         SectionHeader {
             text: Tr.tr("System Packages (CachyOS / Arch)")
