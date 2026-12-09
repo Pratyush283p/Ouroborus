@@ -20,7 +20,9 @@ Variants {
         screen: modelData
         name: "background"
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: contentItem.Config.background.wallpaperEnabled ? WlrLayer.Background : WlrLayer.Bottom
+        WlrLayershell.layer: (widgetsLoader.screenState?.widgetEdit ?? false)
+            ? WlrLayer.Top
+            : (contentItem.Config.background.wallpaperEnabled ? WlrLayer.Background : WlrLayer.Bottom)
         // The sticky note needs keys to be typed into, and move mode needs them for Escape. Anywhere
         // else a click on the desktop should leave the focused window alone
         WlrLayershell.keyboardFocus: (widgetsLoader.screenState?.widgetEdit ?? false) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
