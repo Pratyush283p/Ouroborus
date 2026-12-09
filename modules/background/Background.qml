@@ -122,10 +122,11 @@ Variants {
             Loader {
                 asynchronous: true
                 anchors.fill: parent
-                active: Config.background.wallpaperEnabled && DepthClockState.enabled
+                active: Config.background.wallpaperEnabled && (DepthClockState.enabled || DepthClockState.animateWallpaper)
 
                 sourceComponent: DepthClock {
                     wallpaperPath: Wallpapers.current
+                    occupied: insets.occupied
                 }
             }
         }

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
-caelestia-depth-cutout.py - Fast foreground subject extractor for Depth-Effect Desktop Clock.
-Works on both static wallpapers and live video wallpapers (extracts a frame via ffmpeg).
-Uses center-weighted border-distance saliency + edge refinement via Pillow + NumPy,
-and caches the transparent RGBA cutout PNG in ~/.cache/caelestia/depth_cutouts/.
+caelestia-depth-cutout.py - Crisp ONNX (U2-NetP) foreground subject cutout & palette/depth
+metadata generator for Depth-Effect Clock + Living Wallpaper Animation.
+Generates once per wallpaper (static image or live video frame) and caches in ~/.cache/caelestia/depth_cutouts/.
 """
 
 import os
@@ -17,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 CACHE_DIR = Path.home() / ".cache" / "caelestia" / "depth_cutouts"
+U2NETP_MODEL = Path.home() / ".cache" / "caelestia" / "models" / "u2netp.onnx"
 VIDEO_EXTS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".gif"}
 
 
@@ -34,14 +34,77 @@ def extract_frame(src: Path, tmp_img: Path) -> Path:
     return src
 
 
+def onnx_saliency_mask(rgb_img: Image.Image) -> np.ndarray | None:
+    """Run U2-NetP ONNX segmentation if onnxruntime + u2netp.onnx are available."""
+    if not U2NETP_MODEL.exists():
+        return None
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return None
+
+    inp = rgb_img.resize((320, 320), Image.Resampling.BILINEAR)
+    arr = np.asarray(inp, dtype=np.float32) / 255.0
+    mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+    std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+    arr = (arr - mean) / std
+    arr = np.transpose(arr, (2, 0, 1))[None, ...]  # 1x3x320x320
+
+    sess = ort.InferenceSession(str(U2NETP_MODEL), providers=["CPUExecutionProvider"])
+    in_name = sess.get_inputs()[0].name
+    pred = sess.run(None, {in_name: arr})[0][0, 0]
+    p_min, p_max = float(pred.min()), float(pred.max())
+    if p_max - p_min > 1e-6:
+        pred = (pred - p_min) / (p_max - p_min)
+    else:
+        pred = np.zeros_like(pred)
+    # Sharpen soft probabilities into a crisp cutout alpha while keeping smooth edges
+    pred = np.clip((pred - 0.35) / 0.35, 0.0, 1.0)
+    return (pred * 255.0).astype(np.uint8)
+
+
+def fallback_saliency_mask(rgb_img: Image.Image) -> np.ndarray:
+    pw = 480
+    ow, oh = rgb_img.size
+    ph = max(1, int(oh * (pw / ow)))
+    small = rgb_img.resize((pw, ph), Image.Resampling.BILINEAR)
+    arr = np.asarray(small, dtype=np.float32)
+    top = arr[:max(4, ph // 14), :, :].reshape(-1, 3)
+    left = arr[:, :max(4, pw // 16), :].reshape(-1, 3)
+    right = arr[:, -max(4, pw // 16):, :].reshape(-1, 3)
+    bg = np.vstack([top, left, right])
+    bg_mean = np.median(bg, axis=0)
+    bg_std = np.maximum(np.std(bg, axis=0), 12.0)
+    dist = np.sqrt(np.sum(((arr - bg_mean) / bg_std) ** 2, axis=2))
+    edges = np.asarray(small.convert("L").filter(ImageFilter.FIND_EDGES), dtype=np.float32) / 255.0
+    yy, xx = np.mgrid[0:ph, 0:pw]
+    spatial = np.exp(-(((xx / float(pw) - 0.5) / 0.4) ** 2 + ((yy / float(ph) - 0.62) / 0.45) ** 2))
+    score = (dist * 0.65 + edges * 2.2) * (0.35 + 0.85 * spatial)
+    thresh = np.percentile(score, 68)
+    return ((score > thresh).astype(np.uint8) * 255)
+
+
+def extract_accent_hex(rgb_img: Image.Image) -> str:
+    tiny = rgb_img.resize((64, 64), Image.Resampling.BILINEAR)
+    arr = np.asarray(tiny, dtype=np.float32).reshape(-1, 3)
+    # Pick bright/saturated pixels for particle glow
+    sat = arr.max(axis=1) - arr.min(axis=1)
+    bright = arr.mean(axis=1)
+    score = sat * 1.5 + bright * 0.3
+    top_idx = np.argsort(score)[-20:]
+    rgb = np.median(arr[top_idx], axis=0).astype(int)
+    r, g, b = [max(80, min(255, int(c))) for c in rgb]
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def compute_cutout(wall_path_str: str) -> dict:
     src = Path(wall_path_str).expanduser()
     if not src.exists():
-        return {"cutout": "", "subjectTop": 0.34, "subjectCenterX": 0.5}
+        return {"cutout": "", "subjectTop": 0.30, "subjectCenterX": 0.5, "accentColor": "#88d4ff"}
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     stat = src.stat()
-    key = hashlib.md5(f"{src}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+    key = hashlib.md5(f"v2:{src}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
     out_png = CACHE_DIR / f"{key}.png"
     meta_json = CACHE_DIR / f"{key}.json"
 
@@ -56,55 +119,25 @@ def compute_cutout(wall_path_str: str) -> dict:
 
     try:
         orig = Image.open(img_path).convert("RGBA")
+        rgb = orig.convert("RGB")
         ow, oh = orig.size
 
-        # Work on a fast 640px-wide proxy for segmentation
-        pw = 640
-        ph = max(1, int(oh * (pw / ow)))
-        small = orig.convert("RGB").resize((pw, ph), Image.Resampling.BILINEAR)
-        arr = np.asarray(small, dtype=np.float32)
+        raw_mask = onnx_saliency_mask(rgb)
+        if raw_mask is None:
+            raw_mask = fallback_saliency_mask(rgb)
 
-        # Sample top + left + right borders as background color distribution
-        top_strip = arr[:max(4, ph // 14), :, :].reshape(-1, 3)
-        left_strip = arr[:, :max(4, pw // 16), :].reshape(-1, 3)
-        right_strip = arr[:, -max(4, pw // 16):, :].reshape(-1, 3)
-        bg_samples = np.vstack([top_strip, left_strip, right_strip])
-        bg_mean = np.median(bg_samples, axis=0)
-        bg_std = np.maximum(np.std(bg_samples, axis=0), 12.0)
-
-        # Normalized color distance from background
-        dist = np.sqrt(np.sum(((arr - bg_mean) / bg_std) ** 2, axis=2))
-
-        # Edge magnitude boost
-        edges = np.asarray(small.convert("L").filter(ImageFilter.FIND_EDGES), dtype=np.float32) / 255.0
-
-        # Spatial prior: main subject typically occupies center-lower / middle region
-        yy, xx = np.mgrid[0:ph, 0:pw]
-        ny = yy / float(ph)
-        nx = xx / float(pw)
-        spatial = np.exp(-(((nx - 0.5) / 0.38) ** 2 + ((ny - 0.62) / 0.45) ** 2))
-
-        score = (dist * 0.65 + edges * 2.2) * (0.35 + 0.85 * spatial)
-        thresh = np.percentile(score, 68)
-        mask_arr = (score > thresh).astype(np.uint8) * 255
-
-        # Smooth & clean mask
-        mask_img = Image.fromarray(mask_arr, mode="L")
-        mask_img = mask_img.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.MinFilter(5))
-        mask_img = mask_img.filter(ImageFilter.GaussianBlur(radius=3))
-
-        # Find bounding top/center of the main subject
-        m_np = np.asarray(mask_img) > 120
+        mask_img = Image.fromarray(raw_mask, mode="L").filter(ImageFilter.GaussianBlur(radius=1.2))
+        m_np = np.asarray(mask_img) > 128
         ys, xs = np.where(m_np)
-        if len(ys) > 50:
-            subject_top = float(np.percentile(ys, 4)) / float(ph)
-            subject_cx = float(np.median(xs)) / float(pw)
+        mh, mw = m_np.shape
+        if len(ys) > 40:
+            subject_top = float(np.percentile(ys, 4)) / float(mh)
+            subject_cx = float(np.median(xs)) / float(mw)
         else:
-            subject_top = 0.34
+            subject_top = 0.30
             subject_cx = 0.5
 
-        # Clamp subject_top so the clock sits nicely in the upper-middle behind the subject
-        subject_top = max(0.18, min(0.58, subject_top))
+        subject_top = max(0.16, min(0.60, subject_top))
         subject_cx = max(0.25, min(0.75, subject_cx))
 
         full_mask = mask_img.resize((ow, oh), Image.Resampling.BICUBIC)
@@ -115,11 +148,12 @@ def compute_cutout(wall_path_str: str) -> dict:
             "cutout": str(out_png),
             "subjectTop": round(subject_top, 3),
             "subjectCenterX": round(subject_cx, 3),
+            "accentColor": extract_accent_hex(rgb),
         }
         meta_json.write_text(json.dumps(meta))
         return meta
     except Exception:
-        return {"cutout": "", "subjectTop": 0.34, "subjectCenterX": 0.5}
+        return {"cutout": "", "subjectTop": 0.30, "subjectCenterX": 0.5, "accentColor": "#88d4ff"}
     finally:
         tmp_frame.unlink(missing_ok=True)
 

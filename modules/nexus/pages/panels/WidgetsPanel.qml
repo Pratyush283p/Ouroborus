@@ -200,13 +200,13 @@ PageBase {
         }
 
         SectionHeader {
-            text: Tr.tr("Depth clock (behind wallpaper subject)")
+            text: Tr.tr("Depth clock & living wallpaper")
         }
 
         ToggleRow {
             first: true
             text: Tr.tr("Enable depth clock")
-            subtext: Tr.tr("Transparent time and day placed behind the main wallpaper subject")
+            subtext: Tr.tr("Large transparent time and day placed behind the main wallpaper subject")
             checked: DepthClockState.enabled
             onToggled: {
                 DepthClockState.enabled = checked;
@@ -214,11 +214,129 @@ PageBase {
             }
         }
 
+        ToggleRow {
+            text: Tr.tr("Animate wallpaper depth & particles")
+            subtext: Tr.tr("Auto-generate and cache subtle subject parallax and ambient particles per wallpaper")
+            checked: DepthClockState.animateWallpaper
+            onToggled: {
+                DepthClockState.animateWallpaper = checked;
+                DepthClockState.save();
+            }
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: styleCol.implicitHeight + Tokens.padding.medium * 2
+
+            ColumnLayout {
+                id: styleCol
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    text: Tr.tr("Layout style")
+                    font: Tokens.font.body.small
+                }
+
+                SegmentedButtons {
+                    options: [
+                        { text: Tr.tr("Wide (17:42)"), value: "wide" },
+                        { text: Tr.tr("Stacked"), value: "stacked" }
+                    ]
+                    value: DepthClockState.style
+                    onPicked: v => {
+                        DepthClockState.style = v;
+                        DepthClockState.save();
+                    }
+                }
+            }
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: fontCol.implicitHeight + Tokens.padding.medium * 2
+
+            ColumnLayout {
+                id: fontCol
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    text: Tr.tr("Font")
+                    font: Tokens.font.body.small
+                }
+
+                SegmentedButtons {
+                    options: [
+                        { text: Tr.tr("Condensed"), value: "condensed" },
+                        { text: Tr.tr("Clock"), value: "clock" },
+                        { text: Tr.tr("Sans"), value: "sans" },
+                        { text: Tr.tr("Mono"), value: "mono" }
+                    ]
+                    value: DepthClockState.fontStyle
+                    onPicked: v => {
+                        DepthClockState.fontStyle = v;
+                        DepthClockState.save();
+                    }
+                }
+            }
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: colorCol.implicitHeight + Tokens.padding.medium * 2
+
+            ColumnLayout {
+                id: colorCol
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    text: Tr.tr("Text colour")
+                    font: Tokens.font.body.small
+                }
+
+                SegmentedButtons {
+                    options: [
+                        { text: Tr.tr("White"), value: "white" },
+                        { text: Tr.tr("Theme"), value: "primary" },
+                        { text: Tr.tr("Wallpaper"), value: "accent" },
+                        { text: Tr.tr("Custom"), value: "custom" }
+                    ]
+                    value: DepthClockState.colorMode
+                    onPicked: v => {
+                        DepthClockState.colorMode = v;
+                        DepthClockState.save();
+                    }
+                }
+            }
+        }
+
+        TextFieldRow {
+            visible: DepthClockState.colorMode === "custom"
+            label: Tr.tr("Custom colour (hex)")
+            subtext: Tr.tr("e.g. #ffffff, #ffaa44, #88d4ff")
+            value: DepthClockState.customColor
+            onEditingFinished: value => {
+                DepthClockState.customColor = value;
+                DepthClockState.save();
+            }
+        }
+
         SliderRow {
             icon: "zoom_out_map"
-            label: Tr.tr("Size")
-            from: 0.6
-            to: 1.8
+            label: Tr.tr("Text size")
+            from: 0.5
+            to: 2.0
             stepSize: 0.05
             value: DepthClockState.scale
             valueLabel: `${Math.round(value * 100)}%`
@@ -229,10 +347,24 @@ PageBase {
         }
 
         SliderRow {
+            icon: "swap_horiz"
+            label: Tr.tr("Horizontal position")
+            from: -0.45
+            to: 0.45
+            stepSize: 0.02
+            value: DepthClockState.offsetX
+            valueLabel: `${Math.round(value * 100)}%`
+            onMoved: v => {
+                DepthClockState.offsetX = Math.round(v * 50) / 50;
+                DepthClockState.save();
+            }
+        }
+
+        SliderRow {
             icon: "height"
             label: Tr.tr("Vertical position")
-            from: -0.3
-            to: 0.3
+            from: -0.45
+            to: 0.45
             stepSize: 0.02
             value: DepthClockState.offsetY
             valueLabel: `${Math.round(value * 100)}%`
@@ -246,7 +378,7 @@ PageBase {
             last: true
             icon: "opacity"
             label: Tr.tr("Opacity")
-            from: 0.3
+            from: 0.2
             to: 1.0
             stepSize: 0.05
             value: DepthClockState.opacity
