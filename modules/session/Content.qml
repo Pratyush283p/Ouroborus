@@ -18,22 +18,18 @@ Column {
     // Everything an entry id can map to
     readonly property var builtinActions: ({
             logout: {
-                label: qsTr("Log out"),
                 icon: Config.session.icons.logout,
                 command: Config.session.commands.logout
             },
             shutdown: {
-                label: qsTr("Shut down"),
                 icon: Config.session.icons.shutdown,
                 command: Config.session.commands.shutdown
             },
             sleep: {
-                label: qsTr("Sleep"),
                 icon: Config.session.icons.sleep,
                 command: Config.session.commands.sleep
             },
             reboot: {
-                label: qsTr("Reboot"),
                 icon: Config.session.icons.reboot,
                 command: Config.session.commands.reboot
             }
@@ -133,7 +129,6 @@ Column {
                 visible: delegateItem.isAction
                 displayIndex: delegateItem.index
                 icon: delegateItem.action?.icon ?? ""
-                labelText: delegateItem.action?.label ?? ""
                 command: delegateItem.action?.command ?? []
                 action: delegateItem.action?.action ?? null
             }
@@ -156,7 +151,6 @@ Column {
     component SessionButton: IconButton {
         id: button
 
-        property string labelText: ""
         property list<string> command: []
         // When set, called instead of running command - for actions that aren't an external process
         property var action: null
@@ -178,18 +172,7 @@ Column {
         inactiveColour: activeFocus ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
         inactiveOnColour: activeFocus ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
         radius: pressed ? Tokens.rounding.medium : activeFocus ? Tokens.rounding.extraLarge : Tokens.rounding.largeIncreased
-        font: Tokens.font.icon.builders.large.scale(1.15).build()
-        label.anchors.verticalCenterOffset: button.labelText !== "" ? -Tokens.spacing.small : 1
-
-        StyledText {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Tokens.padding.small
-            visible: button.labelText !== ""
-            text: button.labelText
-            color: button.onColour
-            font: Tokens.font.label.small
-        }
+        font: Tokens.font.icon.builders.large.scale(1.3).build()
         onClicked: exec()
 
         Keys.onEnterPressed: exec()
