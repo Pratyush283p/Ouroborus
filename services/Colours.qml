@@ -138,16 +138,23 @@ Singleton {
         if (pri) {
             if (Hypr.usingLua) {
                 Hypr.extras.batchMessage([
-                    `eval hl.config({ general = { ["col.active_border"] = "rgb(${pri})", ["col.inactive_border"] = "rgb(${surfVar})" } })`
+                    `eval hl.config({ general = { ["col.active_border"] = "0xe6${pri}", ["col.inactive_border"] = "0x66${surfVar}" } })`
                 ]);
             } else {
                 Hypr.extras.batchMessage([
-                    `keyword general:col.active_border rgb(${pri})`,
-                    `keyword general:col.inactive_border rgb(${surfVar})`
+                    `keyword general:col.active_border 0xe6${pri}`,
+                    `keyword general:col.inactive_border 0x66${surfVar}`
                 ]);
             }
-            const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07`;
+            const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07\x1b]4;4;#${pri}\x07\x1b]4;12;#${pri}\x07`;
             seqFile.setText(seq);
+            Quickshell.execDetached([
+                "python3", "-c",
+                "import re, sys; p, pri, sv = sys.argv[1:4]\ntry:\n t = open(p).read()\n t = re.sub(r'(primary\\s*=\\s*\")[0-9a-fA-F]+(\")', r'\\g<1>'+pri+r'\\2', t)\n t = re.sub(r'(surfaceVariant\\s*=\\s*\")[0-9a-fA-F]+(\")', r'\\g<1>'+sv+r'\\2', t)\n open(p, 'w').write(t)\nexcept Exception: pass",
+                `${Paths.config}/hypr/scheme/current.lua`,
+                pri,
+                surfVar
+            ]);
         }
     }
 

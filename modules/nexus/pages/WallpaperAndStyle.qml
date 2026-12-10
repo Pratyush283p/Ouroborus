@@ -52,20 +52,45 @@ PageBase {
                 active: opacity > 0
 
                 sourceComponent: ColumnLayout {
-                    spacing: Tokens.spacing.extraSmall
+                    spacing: Tokens.spacing.small
 
                     MaterialIcon {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "hide_image"
-                        color: Colours.palette.m3onSurfaceVariant
+                        text: "wallpaper"
+                        color: Colours.palette.m3primary
                         fontStyle: Tokens.font.icon.extraLarge
                     }
 
                     StyledText {
                         Layout.alignment: Qt.AlignHCenter
-                        text: Tr.tr("Wallpaper disabled")
+                        text: Tr.tr("skwd-wall-v2 Native Engine Active")
+                        color: Colours.palette.m3onSurface
+                        font: Tokens.font.title.small
+                    }
+
+                    StyledText {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Tr.tr("Wallpapers, widgets, depth outlines, and dynamic colours are managed by skwd-wall-v2")
                         color: Colours.palette.m3onSurfaceVariant
-                        font: Tokens.font.body.large
+                        font: Tokens.font.label.small
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: Tokens.spacing.small
+                        spacing: Tokens.spacing.small
+
+                        TextButton {
+                            text: Tr.tr("Open Selector")
+                            type: TextButton.Filled
+                            onClicked: Quickshell.execDetached(["skwd-wall-v2"])
+                        }
+
+                        TextButton {
+                            text: Tr.tr("Engine Settings")
+                            type: TextButton.Tonal
+                            onClicked: Quickshell.execDetached(["skwd-wall-v2", "--settings"])
+                        }
                     }
                 }
 

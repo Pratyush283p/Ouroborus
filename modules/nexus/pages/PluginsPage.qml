@@ -176,7 +176,7 @@ PageBase {
 
             SectionHeader {
                 first: true
-                text: Tr.tr("Antigravity AI Plugin Engine")
+                text: Tr.tr("AI Plugin Engine")
             }
 
         ConnectedRect {
@@ -199,11 +199,10 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
-                        text: Tr.tr("Antigravity Autonomous Plugin Core")
+                        text: Tr.tr("Autonomous Plugin Core")
                         color: Colours.palette.m3primary
                         font: Tokens.font.title.small
                     }
@@ -345,7 +344,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -408,7 +406,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -471,7 +468,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -535,7 +531,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -603,7 +598,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -650,7 +644,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -701,7 +694,6 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
