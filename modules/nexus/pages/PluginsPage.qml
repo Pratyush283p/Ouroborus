@@ -42,7 +42,6 @@ PageBase {
             aiDetectProc.running = true;
     }
 
-    Component.onCompleted: refreshAiClis()
     onVisibleChanged: {
         if (visible)
             refreshAiClis();
@@ -147,7 +146,10 @@ PageBase {
 
     title: Tr.tr("Plugins")
 
-    Component.onCompleted: Scheduling.refresh()
+    Component.onCompleted: {
+        Scheduling.refresh();
+        refreshAiClis();
+    }
 
     ColumnLayout {
         anchors.horizontalCenter: parent.horizontalCenter
