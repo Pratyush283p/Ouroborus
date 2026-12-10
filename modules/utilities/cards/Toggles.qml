@@ -225,6 +225,19 @@ StyledRect {
                     }
                 }
                 DelegateChoice {
+                    roleValue: "screenShader"
+                    delegate: Toggle {
+                        icon: "contrast"
+                        checked: ScreenShaders.preset !== "normal"
+                        optimistic: false
+                        inactiveOnColour: Colours.palette.m3onSurfaceVariant
+                        onClicked: {
+                            ScreenShaders.cyclePreset();
+                            Toaster.toast(Tr.tr("Screen Shader"), ScreenShaders.presetLabel(), "contrast", Toast.Info);
+                        }
+                    }
+                }
+                DelegateChoice {
                     roleValue: "settings"
                     delegate: Toggle {
                         icon: "settings"

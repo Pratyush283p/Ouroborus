@@ -1,468 +1,139 @@
-diff --git a/src/app/helpers/selection.rs b/src/app/helpers/selection.rs
-index bb51f80..46554c5 100644
---- a/src/app/helpers/selection.rs
-+++ b/src/app/helpers/selection.rs
-@@ -73,13 +73,39 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
-         return Task::none();
+diff --git a/src/frontend/ui/bar/catalog.rs b/src/frontend/ui/bar/catalog.rs
+index bb18379..dc8e7ce 100644
+--- a/src/frontend/ui/bar/catalog.rs
++++ b/src/frontend/ui/bar/catalog.rs
+@@ -96,7 +96,7 @@ pub(super) const ICON_WIDGETS: &str = "\u{f072c}";
+ pub(super) const ICON_FOLDER: &str = "\u{f024b}";
+ pub(crate) const ICON_HIDDEN: &str = "\u{f05f9}";
+ 
+-pub(super) const SWATCH_CELL_SIZE: f32 = 14.0;
++pub(super) const SWATCH_CELL_SIZE: f32 = 20.0;
+ pub(super) const SWATCH_RADIUS: f32 = 3.0;
+ pub(super) const SWATCH_GAP: f32 = 10.0;
+ 
+diff --git a/src/frontend/ui/bar/model/builder.rs b/src/frontend/ui/bar/model/builder.rs
+index 8e94b02..a4312e8 100644
+--- a/src/frontend/ui/bar/model/builder.rs
++++ b/src/frontend/ui/bar/model/builder.rs
+@@ -31,7 +31,7 @@ pub fn build_bar_with_tasks(
+     theme: Option<&ThemeBar>,
+     tasks: &[&crate::contracts::daemon::TaskStatus],
+ ) -> BarModel {
+-    let bar_h = 24.0 * scale;
++    let bar_h = 32.0 * scale;
+     let mut items = Vec::new();
+     let mut x = 0.0f32;
+ 
+@@ -216,7 +216,7 @@ pub(in crate::frontend::ui::bar) const SWATCH_CELLS: usize = 6;
+ 
+ pub fn verticalize_bar(model: &mut BarModel, max_height: f32, scale: f32) {
+     let gap = 3.0 * scale;
+-    let item_h = 24.0 * scale;
++    let item_h = 32.0 * scale;
+     for item in &mut model.items {
+         item.skew = item.skew.abs();
      }
-     crate::app::update::theme::restore_wallpaper_settings(app, &item.key);
-+    crate::app::update::strand::restore_for_wallpaper(app, &item.path);
-     let neighbors = collect_neighbors(app, &item.path);
-     let mut params = apply_params(item, neighbors);
-+    if let Ok(home) = std::env::var("HOME") {
-+        let crop_cfg = std::path::PathBuf::from(home)
-+            .join(".local/share/caelestia/wallpaper_crops.json");
-+        if let Ok(raw) = std::fs::read_to_string(&crop_cfg)
-+            && let Ok(map) = serde_json::from_str::<serde_json::Value>(&raw)
-+            && let Some(cp) = map
-+                .get(&item.path)
-+                .and_then(|v| v.get("croppedPath"))
-+                .and_then(|v| v.as_str())
-+            && std::path::Path::new(cp).exists()
-+        {
-+            params["path"] = json!(cp);
-+        }
-+    }
-     info!("apply {} ({})", item.name, item.kind.as_str());
-     let applied_key = item.key.clone();
-     if !app.scope_picker_apply(&mut params) {
-         return Task::none();
-     }
-+    let family = app.config.str_path(skwd_config::keys::transition::FAMILY);
-+    if (family.is_empty() || family == "random") && item.kind == WallpaperKind::Static {
-+        let nanos = std::time::SystemTime::now()
-+            .duration_since(std::time::UNIX_EPOCH)
-+            .map_or(1, |d| d.subsec_nanos());
-+        let draw_roll = ((nanos ^ (nanos >> 8)) % 10) == 0;
-+        app.daemon.client.call(
-+            wall_proto::rpc::DRAWING_SET_ENABLED,
-+            json!({ "key": applied_key, "enabled": draw_roll }),
-+        );
-+    }
-     if matches!(
-         app.config.str_path(skwd_config::keys::selector::START_POSITION).as_str(),
-         "applied" | "browsing"
-diff --git a/src/app/update/colour_studio.rs b/src/app/update/colour_studio.rs
-index a588741..70f2876 100644
---- a/src/app/update/colour_studio.rs
-+++ b/src/app/update/colour_studio.rs
-@@ -341,6 +341,18 @@ pub(super) fn update(app: &mut App, msg: &StudioMsg) -> Task<Message> {
-             request_area(app, area);
-             Task::none()
-         }
-+        Effect::Crop => {
-+            if let Some(key) = app.panels.colour_studio.as_ref().map(|s| s.wallpaper.key.clone())
-+                && let Some(item) = index_of(app, &key).and_then(|index| item_at(app, index))
-+            {
-+                app.panels.colour_studio = None;
-+                let _ = std::process::Command::new("qs")
-+                    .args(["-c", "WallpaperCrop"])
-+                    .env("SKWD_CROP_PATH", &item.path)
-+                    .spawn();
-+            }
-+            Task::none()
-+        }
-     };
-     fetch_schemes(app);
-     if matches!(msg, StudioMsg::Pick(_)) {
-diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
-index de1a1fe..83b7597 100644
---- a/src/app/update/strand.rs
-+++ b/src/app/update/strand.rs
-@@ -89,8 +89,23 @@ pub(in crate::app) fn scene(app: &mut App, desk: Desk) {
-     let output = strand.name.as_deref().and_then(named).or_else(|| named(ALL_OUTPUTS));
-     let fill = output
-         .map_or_else(|| app.config.str_path(display::FILL_MODE), |output| output.fill.clone());
-+    let wallpaper = output.and_then(|output| {
-+        let p = std::path::Path::new(&output.path);
-+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-+        if matches!(ext.as_str(), "mp4" | "webm" | "mkv" | "mov" | "avi") {
-+            app.library_session
-+                .library
-+                .catalog()
-+                .items
-+                .iter()
-+                .find(|it| it.path == output.path)
-+                .map(|it| std::path::PathBuf::from(&it.thumb))
-+        } else {
-+            Some(p.to_path_buf())
-+        }
-+    });
-     let request = Request {
--        wallpaper: output.map(|output| std::path::PathBuf::from(&output.path)),
-+        wallpaper,
-         fill: desktop::fill_mode(&fill),
-         background: output.map(|output| output.background).unwrap_or_default(),
-         size,
-@@ -195,7 +210,87 @@ fn finish(app: &mut App, effect: Effect) {
- pub(in crate::app) fn save(app: &mut App, items: Vec<Saved>) {
-     let entries = &app.panels.strand_entries;
-     let merged = merge(entries.raw.clone(), &entries.slots, items, |widget| json!(widget));
--    super::settings_policy::save_value(app, widgets::ITEMS, &Value::Array(merged));
-+    let value = Value::Array(merged);
-+    super::settings_policy::save_value(app, widgets::ITEMS, &value);
-+    if let Some(key) = active_wallpaper_key(app) {
-+        save_wallpaper_widgets(&key, &value);
-+    }
-+}
-+
-+pub(in crate::app) fn restore_for_wallpaper(app: &mut App, wallpaper_path: &str) {
-+    let target = load_wallpaper_widgets(wallpaper_path).unwrap_or_else(|| Value::Array(Vec::new()));
-+    let current = Value::Array(skwd_config::arr_ref(app.config.root(), widgets::ITEMS).to_vec());
-+    if current != target {
-+        super::settings_policy::save_value(app, widgets::ITEMS, &target);
-+    }
-+}
-+
-+fn caelestia_data_file(name: &str) -> Option<std::path::PathBuf> {
-+    std::env::var("HOME")
-+        .ok()
-+        .map(|home| std::path::PathBuf::from(home).join(".local/share/caelestia").join(name))
-+}
-+
-+fn resolve_library_path(raw_path: &str) -> String {
-+    if let Some(crop_cfg) = caelestia_data_file("wallpaper_crops.json")
-+        && let Ok(raw) = std::fs::read_to_string(crop_cfg)
-+        && let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&raw)
-+    {
-+        for (orig, entry) in map {
-+            if entry.get("croppedPath").and_then(Value::as_str) == Some(raw_path) {
-+                return orig;
-+            }
-+        }
-+    }
-+    raw_path.to_string()
-+}
-+
-+fn active_wallpaper_key(app: &App) -> Option<String> {
-+    let raw = app
-+        .panels
-+        .strand
-+        .as_ref()
-+        .and_then(|s| s.name.as_deref())
-+        .and_then(|name| status(app, name))
-+        .map(|st| st.path.as_str())
-+        .or_else(|| app.daemon.output_statuses.first().map(|st| st.path.as_str()))
-+        .or_else(|| {
-+            app.daemon
-+                .last_wallpaper
-+                .as_ref()
-+                .and_then(|v| v.get("path"))
-+                .and_then(Value::as_str)
-+        })?;
-+    Some(resolve_library_path(raw))
-+}
-+
-+fn read_wallpaper_widgets_map() -> serde_json::Map<String, Value> {
-+    let Some(path) = caelestia_data_file("wallpaper_widgets.json") else {
-+        return serde_json::Map::new();
-+    };
-+    let Ok(raw) = std::fs::read_to_string(path) else {
-+        return serde_json::Map::new();
-+    };
-+    match serde_json::from_str::<Value>(&raw) {
-+        Ok(Value::Object(map)) => map,
-+        _ => serde_json::Map::new(),
-+    }
-+}
-+
-+fn save_wallpaper_widgets(key: &str, value: &Value) {
-+    let Some(path) = caelestia_data_file("wallpaper_widgets.json") else { return };
-+    if let Some(parent) = path.parent() {
-+        let _ = std::fs::create_dir_all(parent);
-+    }
-+    let mut map = read_wallpaper_widgets_map();
-+    map.insert(key.to_string(), value.clone());
-+    if let Ok(text) = serde_json::to_string_pretty(&Value::Object(map)) {
-+        let _ = std::fs::write(path, text);
-+    }
-+}
-+
-+fn load_wallpaper_widgets(key: &str) -> Option<Value> {
-+    read_wallpaper_widgets_map().remove(key)
+@@ -299,7 +299,7 @@ fn task_items(
+             crate::contracts::daemon::TaskState::Other(state) => state.as_str(),
+         };
+         let label = format!("{name} · {state}{progress_label}");
+-        let text_size = 9.5 * scale;
++        let text_size = 11.5 * scale;
+         let skew = 10.0 * scale;
+         let width = text_width(&label, text_size, false) + 34.0 * scale + skew;
+         *x += 4.0 * scale;
+@@ -307,7 +307,7 @@ fn task_items(
+             x: *x,
+             y: 0.0,
+             w: width,
+-            h: 24.0 * scale,
++            h: 32.0 * scale,
+             skew,
+             label,
+             nerd: false,
+@@ -356,14 +356,14 @@ fn push_item(
+     active: bool,
+     action: Option<BarAction>,
+ ) {
+-    let size = if nerd { 14.0 * scale } else { 10.0 * scale };
++    let size = if nerd { 16.0 * scale } else { 12.0 * scale };
+     let skew = 10.0 * scale;
+-    let w = text_width(label, size, nerd) + 24.0 * scale + skew;
++    let w = text_width(label, size, nerd) + 26.0 * scale + skew;
+     items.push(BarItem {
+         x: *x,
+         y: 0.0,
+         w,
+-        h: 24.0 * scale,
++        h: 32.0 * scale,
+         skew,
+         label: label.to_string(),
+         nerd,
+@@ -374,7 +374,7 @@ fn push_item(
+         action,
+         z: if active { 10 } else { 1 },
+     });
+-    *x += w - skew;
++    *x += w - skew + 4.0 * scale;
  }
  
- fn chord(key: &Key, modifiers: Modifiers) -> Option<Chord> {
-diff --git a/src/frontend/colour_studio/controls.rs b/src/frontend/colour_studio/controls.rs
-index 68cc383..8c62330 100644
---- a/src/frontend/colour_studio/controls.rs
-+++ b/src/frontend/colour_studio/controls.rs
-@@ -77,6 +77,7 @@ pub enum Plate {
-     Mode(ModeChoice),
-     Use,
-     SaveAs,
-+    Crop,
-     Save,
-     Cancel,
-     ClearArea,
-@@ -143,6 +144,7 @@ pub enum StudioMsg {
-     Choose(Row, usize),
-     Shade(i8),
-     Compare,
-+    Crop,
-     Split(f32, Phase),
-     Scroll(Group, f32),
-     SchemeStep(i8),
-diff --git a/src/frontend/colour_studio/draw/window.rs b/src/frontend/colour_studio/draw/window.rs
-index 15d16bf..ddf75ba 100644
---- a/src/frontend/colour_studio/draw/window.rs
-+++ b/src/frontend/colour_studio/draw/window.rs
-@@ -110,6 +110,7 @@ fn entries(studio: &ColourStudio) -> Vec<(Slot, f32)> {
-         found.push((cancel, mounts.picking));
-     } else {
-         let apply = if studio.undoable() { PlateId::Undo } else { PlateId::Use };
-+        found.push((Slot::Labelled(PlateId::Crop, "Crop"), mounts.main));
-         found.push((Slot::Labelled(PlateId::SaveAs, tr(SAVE_AS)), mounts.main));
-         found.push((Slot::Apply(apply), mounts.main));
-     }
-@@ -125,13 +126,15 @@ pub fn backing(found: &[Action]) -> Option<Rectangle> {
- 
- pub fn header_limit() -> f32 {
-     let width = |key| Plate::new(tr(key), 0.0, 0.0).width();
-+    let crop_w = Plate::new("Crop", 0.0, 0.0).width();
-     let apply = width(USE).max(width(UNDO));
-     WINDOW.width
-         - CLOSE_RIGHT
-         - width(CLOSE)
-+        - crop_w
-         - width(SAVE_AS)
-         - apply
--        - 2.0 * BUTTON_GAP
-+        - 3.0 * BUTTON_GAP
-         - ACTIONS_PAD
- }
- 
-diff --git a/src/frontend/colour_studio/program.rs b/src/frontend/colour_studio/program.rs
-index 416721b..bd09350 100644
---- a/src/frontend/colour_studio/program.rs
-+++ b/src/frontend/colour_studio/program.rs
-@@ -438,6 +438,7 @@ fn plate_message(plate: Plate) -> StudioMsg {
-         Plate::Mode(mode) => StudioMsg::Mode(mode),
-         Plate::Use => StudioMsg::Apply,
-         Plate::SaveAs => StudioMsg::SaveAs,
-+        Plate::Crop => StudioMsg::Crop,
-         Plate::Save => StudioMsg::Save,
-         Plate::Cancel => StudioMsg::CancelSave,
-         Plate::ClearArea => StudioMsg::ClearArea,
-diff --git a/src/frontend/colour_studio/update.rs b/src/frontend/colour_studio/update.rs
-index 909a6b8..fffe85f 100644
---- a/src/frontend/colour_studio/update.rs
-+++ b/src/frontend/colour_studio/update.rs
-@@ -19,6 +19,7 @@ pub enum Effect {
-     Undo,
-     Persist,
-     Area(Area),
-+    Crop,
- }
- 
- pub fn range(knob: Knob) -> ((f32, f32), f32) {
-@@ -517,6 +518,7 @@ impl ColourStudio {
-             StudioMsg::ClearArea => self.clear_area(),
-             StudioMsg::Drag(shown, phase) => return self.drag(*shown, *phase),
-             StudioMsg::SkipIntro => self.intro = false,
-+            StudioMsg::Crop => return Effect::Crop,
-         }
-         Effect::None
-     }
+ fn type_items(
+@@ -456,7 +456,7 @@ fn color_items(items: &mut Vec<BarItem>, x: &mut f32, scale: f32, color: i64) {
+             x: *x,
+             y: 0.0,
+             w,
+-            h: 24.0 * scale,
++            h: 32.0 * scale,
+             skew,
+             label: String::new(),
+             nerd: false,
+diff --git a/src/frontend/ui/bar/model/theme.rs b/src/frontend/ui/bar/model/theme.rs
+index a35142e..a02eefd 100644
+--- a/src/frontend/ui/bar/model/theme.rs
++++ b/src/frontend/ui/bar/model/theme.rs
+@@ -182,7 +182,7 @@ fn push_label(items: &mut Vec<BarItem>, x: &mut f32, scale: f32, text: &'static
+         x: *x,
+         y: 0.0,
+         w: width,
+-        h: 24.0 * scale,
++        h: 32.0 * scale,
+         skew: 0.0,
+         label: text.to_string(),
+         nerd: false,
+@@ -211,7 +211,7 @@ fn push_option(
+         x: *x,
+         y: 0.0,
+         w: width,
+-        h: 24.0 * scale,
++        h: 32.0 * scale,
+         skew,
+         label: label.to_string(),
+         nerd: false,
+diff --git a/src/frontend/ui/bar/model/types.rs b/src/frontend/ui/bar/model/types.rs
+index 99448c0..a884402 100644
+--- a/src/frontend/ui/bar/model/types.rs
++++ b/src/frontend/ui/bar/model/types.rs
+@@ -252,7 +252,7 @@ pub(super) fn dropdown_item(
+         x: *x,
+         y: 0.0,
+         w: width,
+-        h: 24.0 * scale,
++        h: 32.0 * scale,
+         skew,
+         label: format!("{icon} {current} {arrow}"),
+         nerd: true,
 diff --git a/src/frontend/ui/bar/view.rs b/src/frontend/ui/bar/view.rs
-index dc52b04..03901ed 100644
+index 03901ed..a81fda2 100644
 --- a/src/frontend/ui/bar/view.rs
 +++ b/src/frontend/ui/bar/view.rs
-@@ -9,7 +9,7 @@ use super::super::color::swatch_color;
- use super::super::misc::{FadeFrame, NERD_FONT, UI_FONT, glyph_width, mid_text};
- use super::super::{mirror_x_for, parallelogram, with_alpha};
- use super::canvas::FilterBar;
--use super::catalog::{DROP_ARROW, DROP_ARROW_UP, ICON_FOLDER, SWATCH_CELL_SIZE, SWATCH_RADIUS};
-+use super::catalog::{DROP_ARROW, DROP_ARROW_UP, ICON_FOLDER, SWATCH_CELL_SIZE};
- use super::menu::{MenuKind, folder_depth, folder_label};
- use super::model::{BarItem, BarNotice, BarVisualStyle, SWATCH_CELLS};
- use super::reorder::EditBar;
-@@ -35,6 +35,53 @@ pub(super) fn draw_filter_bar(
-     let palette = bar.pal;
-     bar.cache.draw(renderer, bounds.size(), |frame| {
-         let frame = &mut FadeFrame::new(frame, bar.fade.clamp(0.0, 1.0));
-+        if !bar.model.items.is_empty() {
-+            let mut min_x = f32::INFINITY;
-+            let mut min_y = f32::INFINITY;
-+            let mut max_x = f32::NEG_INFINITY;
-+            let mut max_y = f32::NEG_INFINITY;
-+            for item in &bar.model.items {
-+                let (vx, vw) = item_visual_bounds(item, bar.visual_style);
-+                min_x = min_x.min(vx);
-+                min_y = min_y.min(item.y);
-+                max_x = max_x.max(vx + vw);
-+                max_y = max_y.max(item.y + item.h);
-+            }
-+            if let Some((sx, sy)) = bar.model.swatch_at
-+                && !bar.theme_swatch.is_empty()
-+            {
-+                let cell = SWATCH_CELL_SIZE * bar.scale;
-+                let strip = bar.theme_swatch.len().min(SWATCH_CELLS) as f32 * cell;
-+                min_x = min_x.min(sx);
-+                min_y = min_y.min(sy);
-+                max_x = max_x.max(sx + strip);
-+                max_y = max_y.max(sy + cell);
-+            }
-+            if min_x.is_finite() && max_x > min_x && max_y > min_y {
-+                let pad_x = 8.0 * bar.scale;
-+                let pad_y = 5.0 * bar.scale;
-+                let dock_rect = Rectangle::new(
-+                    Point::new((min_x - pad_x).max(0.0), (min_y - pad_y).max(0.0)),
-+                    Size::new(
-+                        (max_x - min_x + pad_x * 2.0).min(bounds.width),
-+                        max_y - min_y + pad_y * 2.0,
-+                    ),
-+                );
-+                let radius = (dock_rect.height * 0.5).min(18.0 * bar.scale);
-+                let dock = canvas::Path::rounded_rectangle(
-+                    dock_rect.position(),
-+                    dock_rect.size(),
-+                    radius.into(),
-+                );
-+                frame.fill(&dock, with_alpha(palette.surface, 0.88));
-+                frame.stroke(
-+                    &dock,
-+                    Stroke::default()
-+                        .with_color(with_alpha(palette.outline, 0.22))
-+                        .with_width(1.0),
-+                );
-+            }
-+        }
-         let mut order: Vec<usize> = (0..bar.model.items.len()).collect();
-         order.sort_by_key(|&index| {
-             let depth = bar.model.items[index].z;
-@@ -214,18 +261,22 @@ fn draw_swatch_strip_colors(
-     x: f32,
-     y: f32,
-     scale: f32,
--    style: BarVisualStyle,
-+    _style: BarVisualStyle,
-     rtl: bool,
- ) {
-     let cell = SWATCH_CELL_SIZE * scale;
-     let strip = SWATCH_CELLS as f32 * cell;
-     for (index, color) in colors.iter().take(SWATCH_CELLS).enumerate() {
-         let cell_x = x + mirror_x_for(rtl, index as f32 * cell, cell, strip);
--        let shape = style_path(cell_x, y, cell, cell, SWATCH_RADIUS * scale, style);
-+        let shape = canvas::Path::rounded_rectangle(
-+            Point::new(cell_x, y),
-+            Size::new(cell, cell),
-+            (cell * 0.5).into(),
-+        );
-         frame.fill(&shape, *color);
-         frame.stroke(
-             &shape,
--            Stroke::default().with_color(with_alpha(Color::BLACK, 0.25)).with_width(1.0),
-+            Stroke::default().with_color(with_alpha(Color::BLACK, 0.22)).with_width(1.0),
-         );
-     }
- }
-@@ -248,9 +299,9 @@ pub(crate) fn control_background(palette: &Palette, active: bool, hovered: bool)
-     if active {
-         palette.primary
-     } else if hovered {
--        with_alpha(palette.hover, 0.82)
-+        with_alpha(palette.hover, 0.90)
-     } else {
--        with_alpha(palette.surface_container, 0.92)
-+        with_alpha(palette.surface_container, 0.82)
-     }
- }
- 
-@@ -265,16 +316,13 @@ pub(crate) fn control_text(palette: &Palette, active: bool, hovered: bool) -> Co
- }
- 
- pub(crate) fn control_border(palette: &Palette, active: bool, hovered: bool) -> Color {
--    with_alpha(
--        palette.outline,
--        if active {
--            0.72
--        } else if hovered {
--            0.58
--        } else {
--            0.4
--        },
--    )
-+    if active {
-+        with_alpha(palette.primary, 0.0)
-+    } else if hovered {
-+        with_alpha(palette.primary, 0.36)
-+    } else {
-+        with_alpha(palette.outline, 0.16)
-+    }
- }
- 
- pub(super) fn item_visual_bounds(item: &BarItem, style: BarVisualStyle) -> (f32, f32) {
-@@ -318,13 +366,10 @@ fn style_path(
-     y: f32,
-     width: f32,
-     height: f32,
--    accent: f32,
-+    _accent: f32,
-     style: BarVisualStyle,
- ) -> canvas::Path {
-     match style {
--        BarVisualStyle::Slices => {
--            slat_path(x, y, width, height, accent.abs().min(width * 0.35).copysign(accent))
--        }
-         BarVisualStyle::Hex => {
-             let cut = (height * 0.28).min(width * 0.18).max(2.0);
-             canvas::Path::new(|builder| {
-@@ -337,35 +382,24 @@ fn style_path(
-                 builder.close();
-             })
-         }
--        BarVisualStyle::Wall => canvas::Path::rectangle(
-+        BarVisualStyle::Slices | BarVisualStyle::Wall => canvas::Path::rounded_rectangle(
-             Point::new(x + 0.5, y + 0.5),
-             Size::new((width - 1.0).max(1.0), (height - 1.0).max(1.0)),
-+            (height * 0.5).min(14.0).into(),
-         ),
-     }
- }
- 
--fn panel_path(rectangle: Rectangle, style: BarVisualStyle, rtl: bool) -> canvas::Path {
-+fn panel_path(rectangle: Rectangle, style: BarVisualStyle, _rtl: bool) -> canvas::Path {
-     match style {
--        BarVisualStyle::Slices if rtl => {
--            let Rectangle { x, y, width, height } = rectangle;
--            let cut = 10.0;
--            canvas::Path::new(|builder| {
--                builder.move_to(Point::new(x, y));
--                builder.line_to(Point::new(x + width - cut, y));
--                builder.line_to(Point::new(x + width, y + cut));
--                builder.line_to(Point::new(x + width, y + height));
--                builder.line_to(Point::new(x + cut, y + height));
--                builder.line_to(Point::new(x, y + height - cut));
--                builder.close();
--            })
--        }
--        BarVisualStyle::Slices => {
--            cut_rect(rectangle.x, rectangle.y, rectangle.width, rectangle.height, 10.0)
--        }
-         BarVisualStyle::Hex => {
-             style_path(rectangle.x, rectangle.y, rectangle.width, rectangle.height, 10.0, style)
-         }
--        BarVisualStyle::Wall => canvas::Path::rectangle(rectangle.position(), rectangle.size()),
-+        BarVisualStyle::Slices | BarVisualStyle::Wall => canvas::Path::rounded_rectangle(
-+            rectangle.position(),
-+            rectangle.size(),
-+            14.0.into(),
-+        ),
-     }
- }
- 
-diff --git a/src/shell/shell.rs b/src/shell/shell.rs
-index 9e5e9dd..ee93482 100644
---- a/src/shell/shell.rs
-+++ b/src/shell/shell.rs
-@@ -118,8 +118,7 @@ fn slim_font_system()
- }
- 
- fn configure_thumbnail_profile() {
--    let compressed =
--        compressed_thumbnail_profile(std::env::var("SKWD_WALL_THUMBNAILS").ok().as_deref());
-+    let compressed = false;
-     crate::contracts::preview::set_compressed_thumbnails(compressed);
-     iced_wgpu::set_texture_compression_bc_required(compressed);
-     log::info!("thumbnail profile: {}", if compressed { "bc" } else { "rgba-poc" });
+@@ -58,8 +58,8 @@ pub(super) fn draw_filter_bar(
+                 max_y = max_y.max(sy + cell);
+             }
+             if min_x.is_finite() && max_x > min_x && max_y > min_y {
+-                let pad_x = 8.0 * bar.scale;
+-                let pad_y = 5.0 * bar.scale;
++                let pad_x = 12.0 * bar.scale;
++                let pad_y = 6.0 * bar.scale;
+                 let dock_rect = Rectangle::new(
+                     Point::new((min_x - pad_x).max(0.0), (min_y - pad_y).max(0.0)),
+                     Size::new(

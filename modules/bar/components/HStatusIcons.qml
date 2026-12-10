@@ -156,6 +156,11 @@ StyledRect {
                 }
             }
         }
+
+        VisualizerBars {
+            Layout.alignment: Qt.AlignVCenter
+            colour: root.colour
+        }
     }
 
     component EntryWrapper: Item {

@@ -199,7 +199,8 @@ Singleton {
         readonly property bool isDdc: ddcInfo !== null
         readonly property string busNum: ddcInfo?.busNum ?? ""
         readonly property bool isAppleDisplay: root.appleDisplayPresent && modelData.model.startsWith("StudioDisplay")
-        property real brightness
+        property bool hasBacklight: false
+        property real brightness: 1.0
         property real queuedBrightness: NaN
 
         readonly property Process initProc: Process {
@@ -207,10 +208,23 @@ Singleton {
                 onStreamFinished: {
                     if (monitor.isAppleDisplay) {
                         const val = parseInt(text.trim());
-                        monitor.brightness = val / 101;
-                    } else {
+                        monitor.brightness = isNaN(val) ? 1.0 : val / 101;
+                    } else if (monitor.isDdc) {
                         const [, , , cur, max] = text.split(" ");
-                        monitor.brightness = parseInt(cur) / parseInt(max);
+                        const c = parseInt(cur);
+                        const m = parseInt(max);
+                        monitor.brightness = (!isNaN(c) && !isNaN(m) && m > 0) ? (c / m) : 1.0;
+                    } else {
+                        const parts = text.trim().split(/\s+/);
+                        const c = parseInt(parts[0]);
+                        const m = parseInt(parts[1]);
+                        if (!isNaN(c) && !isNaN(m) && m > 0) {
+                            monitor.hasBacklight = true;
+                            monitor.brightness = c / m;
+                        } else {
+                            monitor.hasBacklight = false;
+                            monitor.brightness = ScreenShaders.brightness;
+                        }
                     }
                 }
             }
@@ -248,8 +262,10 @@ Singleton {
                 Quickshell.execDetached(["asdbctl", "set", rounded]);
             else if (isDdc)
                 Quickshell.execDetached(["ddcutil", "-b", busNum, "setvcp", "10", rounded]);
+            else if (hasBacklight)
+                Quickshell.execDetached(["brightnessctl", "-c", "backlight", "s", `${rounded}%`]);
             else
-                Quickshell.execDetached(["brightnessctl", "s", `${rounded}%`]);
+                ScreenShaders.setBrightness(value);
 
             if (isDdc)
                 timer.restart();
@@ -261,7 +277,7 @@ Singleton {
             else if (isDdc)
                 initProc.command = ["ddcutil", "-b", busNum, "getvcp", "10", "--brief"];
             else
-                initProc.command = ["sh", "-c", "echo a b c $(brightnessctl g) $(brightnessctl m)"];
+                initProc.command = ["sh", "-c", "b=$(brightnessctl -c backlight g 2>/dev/null) && m=$(brightnessctl -c backlight m 2>/dev/null) && echo \"$b $m\" || echo \"\""];
 
             initProc.running = true;
         }

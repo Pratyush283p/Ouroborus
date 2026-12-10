@@ -14,6 +14,36 @@ Scope {
     readonly property bool hasFullscreen: Hypr.focusedWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
 
     // qmllint disable unresolved-type
+    property var windowSwitcher: null
+    property var dock: null
+
+    CustomShortcut {
+        // qmllint enable unresolved-type
+        name: "windowSwitcher"
+        description: "Toggle live window switcher"
+        onPressed: root.windowSwitcher?.toggle()
+    }
+
+    CustomShortcut {
+        // qmllint enable unresolved-type
+        name: "dock"
+        description: "Toggle floating app dock"
+        onPressed: {
+            if (root.dock)
+                root.dock.enabled = !root.dock.enabled;
+        }
+    }
+
+    CustomShortcut {
+        // qmllint enable unresolved-type
+        name: "screenShader"
+        description: "Cycle screen shader preset"
+        onPressed: {
+            ScreenShaders.cyclePreset();
+            Toaster.toast(Tr.tr("Screen Shader"), ScreenShaders.presetLabel(), "contrast", Toast.Info);
+        }
+    }
+
     CustomShortcut {
         // qmllint enable unresolved-type
         name: "nexus"

@@ -17,6 +17,8 @@ import "modules/polkit"
 import "modules/todopopout"
 import "modules/notepadpopout"
 import "modules/aichatpopout"
+import "modules/dock"
+import "modules/windowswitcher"
 import "modules/lock"
 import QtQuick
 import Quickshell
@@ -73,12 +75,21 @@ ShellRoot {
     TodoPopout {}
     NotepadPopout {}
     AiChatPopout {}
+    Dock {
+        id: dock
+    }
+    WindowSwitcher {
+        id: windowSwitcher
+    }
     Lock {
         id: lock
     }
 
     // Daemons
-    Shortcuts {}
+    Shortcuts {
+        windowSwitcher: windowSwitcher
+        dock: dock
+    }
     BatteryMonitor {}
     IdleMonitors {
         lock: lock

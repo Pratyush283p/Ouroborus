@@ -81,6 +81,25 @@ StyledWindow {
         saveProcess.running = true;
     }
 
+    function translateRegion(): void {
+        if (!root.capturePath)
+            return;
+        const p = root.capturePath;
+        Quickshell.execDetached([
+            "sh", "-c",
+            "txt=$(tesseract \"$1\" stdout --psm 6 2>/dev/null | tr '\\n' ' ' | sed 's/  */ /g; s/^ *//; s/ *$//'); if [ -n \"$txt\" ]; then printf '%s' \"$txt\" | wl-copy; xdg-open \"https://translate.google.com/?sl=auto&tl=en&text=$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))' \"$txt\")\"; fi",
+            "sh", p
+        ]);
+        Toaster.toast(Tr.tr("Translating selection"), Tr.tr("Extracting text and opening Translate"), "translate", Toast.Info);
+    }
+
+    function lensSearch(): void {
+        if (!root.capturePath)
+            return;
+        Quickshell.execDetached(["xdg-open", "https://lens.google.com/"]);
+        Toaster.toast(Tr.tr("Google Lens"), Tr.tr("Capture is in clipboard — press Ctrl+V to search"), "image_search", Toast.Info);
+    }
+
     name: "screenshot-preview"
 
     visible: false
@@ -264,6 +283,24 @@ StyledWindow {
                         elide: Text.ElideRight
                     }
                 }
+            }
+
+            IconButton {
+                Layout.alignment: Qt.AlignVCenter
+                icon: "translate"
+                type: IconButton.Tonal
+                isRound: true
+                radiusMorph: false
+                onClicked: root.translateRegion()
+            }
+
+            IconButton {
+                Layout.alignment: Qt.AlignVCenter
+                icon: "image_search"
+                type: IconButton.Tonal
+                isRound: true
+                radiusMorph: false
+                onClicked: root.lensSearch()
             }
 
             // Opens the capture in the editor, leaving the temporary file to it.

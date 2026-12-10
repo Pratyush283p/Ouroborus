@@ -1,0 +1,148 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.components.controls
+import qs.components.effects
+import qs.services
+import qs.utils
+
+// Floating auto-hide Material 3 dock (inspired by Anserin dock).
+Variants {
+    id: root
+
+    property bool enabled: false
+    readonly property list<string> pinnedApps: ["firefox", "foot", "code", "spotify"]
+
+    model: Quickshell.screens
+
+    delegate: StyledWindow {
+        id: win
+
+        required property ShellScreen modelData
+        property bool revealHover: false
+
+        screen: modelData
+        name: "dock"
+        visible: root.enabled
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
+        implicitHeight: 74
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onEntered: win.revealHover = true
+            onExited: win.revealHover = false
+
+            StyledRect {
+                id: pill
+
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: win.revealHover ? 10 : -56
+                width: row.implicitWidth + 24
+                height: 54
+                radius: 27
+                color: Colours.tPalette.m3surfaceContainer
+                border.width: 1
+                border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
+
+                Behavior on anchors.bottomMargin {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Elevation {
+                    z: -1
+                    anchors.fill: parent
+                    radius: parent.radius
+                    level: 3
+                }
+
+                RowLayout {
+                    id: row
+
+                    anchors.centerIn: parent
+                    spacing: 8
+
+                    Repeater {
+                        model: root.pinnedApps
+
+                        Item {
+                            id: appItem
+
+                            required property string modelData
+                            readonly property string iconName: DesktopEntries.heuristicLookup(modelData)?.icon ?? modelData
+                            readonly property string iconSource: Quickshell.hasThemeIcon(iconName) ? Quickshell.iconPath(iconName) : ""
+                            readonly property bool running: [...Hypr.toplevels.values].some(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(modelData.toLowerCase()))
+
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 42
+
+                            Image {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.top: parent.top
+                                anchors.topMargin: hoverArea.containsMouse ? 0 : 4
+                                width: 32
+                                height: 32
+                                source: appItem.iconSource
+                                visible: source !== ""
+                                asynchronous: true
+
+                                Behavior on anchors.topMargin {
+                                    NumberAnimation {
+                                        duration: 140
+                                    }
+                                }
+                            }
+
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                visible: appItem.iconSource === ""
+                                text: "apps"
+                                fontStyle: Tokens.font.icon.medium
+                                color: Colours.palette.m3onSurface
+                            }
+
+                            Rectangle {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                width: appItem.running ? 14 : 0
+                                height: 3
+                                radius: 1.5
+                                color: Colours.palette.m3primary
+                                visible: appItem.running
+                            }
+
+                            MouseArea {
+                                id: hoverArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const match = [...Hypr.toplevels.values].find(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(appItem.modelData.toLowerCase()));
+                                    if (match?.address)
+                                        Hypr.dispatch(`focuswindow address:0x${match.address}`);
+                                    else
+                                        Quickshell.execDetached([appItem.modelData]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
