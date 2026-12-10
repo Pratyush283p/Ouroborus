@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Caelestia.Config
 import qs.services
 
@@ -10,6 +11,12 @@ import qs.services
 Scope {
     id: root
 
+    function scheduleRestore(): void {
+        restoreTimer.remainingChecks = 2;
+        restoreTimer.interval = 2000;
+        restoreTimer.restart();
+    }
+
     function rotate(): void {
         // The wallpaper is hidden, so a switch would recolour the shell with nothing to show for it
         if (!GlobalConfig.background.wallpaperEnabled)
@@ -19,8 +26,50 @@ Scope {
     }
 
     Component.onCompleted: {
+        root.scheduleRestore();
         if (GlobalConfig.background.randomWallpaperOnStart)
             root.rotate();
+    }
+
+    Connections {
+        function onScreensChanged(): void {
+            root.scheduleRestore();
+        }
+
+        target: Quickshell
+    }
+
+    Timer {
+        id: restoreTimer
+
+        property int remainingChecks: 0
+
+        // Let the external wallpaper daemon reconcile output changes first.
+        interval: 2000
+        onTriggered: {
+            if (restoreProc.running) {
+                restart();
+                return;
+            }
+            restoreProc.running = true;
+            remainingChecks--;
+            if (remainingChecks > 0) {
+                interval = 3000;
+                restart();
+            }
+        }
+    }
+
+    Process {
+        id: restoreProc
+
+        command: ["python3", Quickshell.shellPath("scripts/skwd-apply-wallpaper.py"), "--restore-missing"]
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text.trim())
+                    console.warn("Wallpaper renderer recovery:", text.trim());
+            }
+        }
     }
 
     Timer {

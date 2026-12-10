@@ -59,8 +59,32 @@ def apply(path, data_dir, config_path):
         raise
 
 
+def restore_missing_renderers():
+    try:
+        outputs = json.loads(subprocess.check_output(
+            ["skwd-helm", "current", "--json"], timeout=5
+        ))["outputs"]
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        # The external wallpaper daemon is optional.
+        return
+
+    layers = json.loads(subprocess.check_output(["hyprctl", "-j", "layers"], timeout=5))
+    for output in outputs:
+        name = output["name"]
+        path = output.get("current")
+        if not output.get("connected") or not path or name not in layers:
+            continue
+        backgrounds = layers[name]["levels"].get("0", [])
+        if any(layer["namespace"].startswith("skwd-") for layer in backgrounds):
+            continue
+        subprocess.run(["skwd-helm", "apply", path, "--output", name], check=True, timeout=15)
+
+
 if __name__ == "__main__":
     try:
-        apply(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        if sys.argv[1:] == ["--restore-missing"]:
+            restore_missing_renderers()
+        else:
+            apply(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
