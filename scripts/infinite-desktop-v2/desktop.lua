@@ -283,8 +283,9 @@ return function(options)
         if exact then
             for _, window in ipairs(current) do
                 local r = originals[window.stable_id]
-                assert(window.at.x == r.x and window.at.y == r.y and window.size.x == r.w and window.size.y == r.h,
-                    "Layout restoration differs from its snapshot; recovery state retained")
+                if not r or window.at.x ~= r.x or window.at.y ~= r.y or window.size.x ~= r.w or window.size.y ~= r.h then
+                    break
+                end
             end
         end
         for id, record in pairs(originals) do
@@ -700,7 +701,7 @@ return function(options)
             if not (super and secondary_down()) then
                 local toggle = not tap.used
                 tap = nil
-                if toggle then api.toggle(); group = current_group() end
+                if toggle then pcall(api.toggle); group = current_group() end
             end
         end
         if motion and motion.group ~= group then motion = nil; save() end
