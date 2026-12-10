@@ -8,12 +8,6 @@ import Quickshell.Wayland
 PanelWindow {
     id: win
 
-    anchors { top: true; bottom: true; left: true; right: true }
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    WlrLayershell.namespace: "caelestia-wallpaper-crop"
-    color: "#090b0e"
-
     property string rawPath: Quickshell.env("SKWD_CROP_PATH") || ""
     property string imagePath: rawPath
     property string previewPath: ""
@@ -22,6 +16,9 @@ PanelWindow {
     property real panY: 0.0
     property real zoom: 1.0
     property bool saving: false
+    property string saveError: ""
+    property var pendingCrop
+    readonly property string cropScript: `${Quickshell.env("HOME")}/.config/quickshell/WallpaperCrop/crop_wallpaper.py`
 
     function isVideo(p: string): bool {
         return /\.(mp4|webm|mkv|mov|avi)$/i.test(p);
@@ -44,17 +41,12 @@ PanelWindow {
             zoom = typeof rec.zoom === "number" ? rec.zoom : 1.0;
         }
         if (isVideo(orig)) {
-            const tmpFrame = "/tmp/skwd_crop_video_preview.jpg";
-            videoFrameProc.command = ["ffmpeg", "-y", "-ss", "00:00:01", "-i", orig, "-vframes", "1", "-q:v", "2", tmpFrame];
+            previewPath = "";
+            videoFrameProc.command = ["python3", cropScript, "--video-preview", orig];
             videoFrameProc.running = true;
         } else {
             previewPath = orig;
         }
-    }
-
-    Process {
-        id: videoFrameProc
-        onExited: win.previewPath = "/tmp/skwd_crop_video_preview.jpg"
     }
 
     function pan(dx: real, dy: real): void {
@@ -63,11 +55,13 @@ PanelWindow {
     }
 
     function saveAndApply(): void {
-        if (!imagePath || saving) return;
+        if (!imagePath || !previewPath || saving) return;
         saving = true;
+        saveError = "";
+        pendingCrop = { panX: panX, panY: panY, zoom: zoom };
         cropProc.command = [
             "python3",
-            `${Quickshell.env("HOME")}/.config/quickshell/WallpaperCrop/crop_wallpaper.py`,
+            cropScript,
             imagePath,
             String(Math.round(win.width)),
             String(Math.round(win.height)),
@@ -78,38 +72,77 @@ PanelWindow {
         cropProc.running = true;
     }
 
+    anchors { top: true; bottom: true; left: true; right: true }
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+    WlrLayershell.namespace: "caelestia-wallpaper-crop"
+    color: "#090b0e"
+
+    Process {
+        id: videoFrameProc
+
+        stdout: StdioCollector {
+            id: videoFrameOutput
+        }
+        onExited: code => {
+            if (code === 0 && videoFrameOutput.text.trim())
+                win.previewPath = videoFrameOutput.text.trim();
+            else
+                win.saveError = "Could not load a video preview.";
+        }
+    }
+
     FileView {
         id: cropStore
+
         printErrors: false
+        blockWrites: true
         path: `${Quickshell.env("HOME")}/.local/share/caelestia/wallpaper_crops.json`
         onLoaded: {
             try {
                 win.savedCrops = JSON.parse(text());
-                win.loadSavedForPath();
             } catch (e) {}
+            win.loadSavedForPath();
         }
+        onLoadFailed: win.loadSavedForPath()
     }
 
     Process {
         id: cropProc
+
         stdout: StdioCollector {
-            onStreamFinished: {
-                const out = text.trim();
-                if (!out) {
-                    win.saving = false;
-                    return;
-                }
-                const copy = Object.assign({}, win.savedCrops);
-                copy[win.imagePath] = {
-                    panX: win.panX,
-                    panY: win.panY,
-                    zoom: win.zoom,
-                    croppedPath: out
-                };
-                cropStore.setText(JSON.stringify(copy));
-                Quickshell.execDetached(["skwd-helm", "apply", out]);
-                Qt.quit();
+            id: cropOutput
+        }
+        onExited: code => {
+            const out = cropOutput.text.trim();
+            if (code !== 0 || !out) {
+                win.saving = false;
+                win.saveError = "Could not save the crop.";
+                return;
             }
+            applyProc.croppedPath = out;
+            applyProc.running = true;
+        }
+    }
+
+    Process {
+        id: applyProc
+
+        property string croppedPath
+
+        command: ["skwd-helm", "apply", croppedPath]
+        onExited: code => {
+            if (code !== 0) {
+                win.saving = false;
+                win.saveError = "Could not apply the wallpaper.";
+                return;
+            }
+            const copy = Object.assign({}, win.savedCrops);
+            copy[win.imagePath] = Object.assign({}, win.pendingCrop, { croppedPath: croppedPath });
+            cropStore.setText(JSON.stringify(copy));
+            Quickshell.execDetached(["python3", win.cropScript, "--prepare-preview", win.imagePath, croppedPath]);
+            Qt.quit();
         }
     }
 
@@ -120,6 +153,7 @@ PanelWindow {
         Component.onCompleted: forceActiveFocus()
 
         Keys.onPressed: event => {
+            if (win.saving) return;
             if (event.key === Qt.Key_Escape) Qt.quit();
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) win.saveAndApply();
             else if (event.key === Qt.Key_Left || event.key === Qt.Key_A) win.pan(0.03, 0);
@@ -199,7 +233,7 @@ PanelWindow {
                 spacing: 10
 
                 Text {
-                    text: "Drag to pan"
+                    text: win.saveError || (videoFrameProc.running ? "Preparing preview…" : "Drag to pan")
                     color: "#c5ccb0"
                     font.pixelSize: 12
                 }
@@ -219,7 +253,7 @@ PanelWindow {
                     onMoved: win.zoom = value
                 }
                 CropBtn { label: "Reset"; onClicked: { win.panX = 0; win.panY = 0; win.zoom = 1.0; } }
-                CropBtn { label: "Cancel"; onClicked: Qt.quit() }
+                CropBtn { label: "Cancel"; onClicked: { if (!win.saving) Qt.quit(); } }
                 CropBtn { label: win.saving ? "Saving…" : "Save & Apply"; accent: true; onClicked: win.saveAndApply() }
             }
         }
