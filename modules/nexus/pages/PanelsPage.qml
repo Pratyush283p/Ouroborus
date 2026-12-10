@@ -11,8 +11,7 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
-    // What a hot corner can be set to open, ordered to match config::HotCornerAction (None, Overview,
-    // Sidebar). A corner opens one panel at most, so this is a choice rather than a set of toggles
+    // Hot corner actions backed by HotCornerActions (includes Nothing, Overview, Sidebar, Utilities, Dashboard, Launcher)
     readonly property list<MenuItem> cornerItems: [
         MenuItem {
             text: Tr.trCtx("Nothing", "hot corner action")
@@ -25,6 +24,18 @@ PageBase {
         MenuItem {
             text: Tr.trCtx("Sidebar", "hot corner action")
             icon: "dock_to_right"
+        },
+        MenuItem {
+            text: Tr.trCtx("Utilities", "hot corner action")
+            icon: "construction"
+        },
+        MenuItem {
+            text: Tr.trCtx("Dashboard", "hot corner action")
+            icon: "dashboard"
+        },
+        MenuItem {
+            text: Tr.trCtx("Launcher", "hot corner action")
+            icon: "apps"
         }
     ]
 
@@ -128,8 +139,12 @@ PageBase {
             menuOnTop: true
             fallbackIcon: "north_west"
             menuItems: root.cornerItems
-            active: root.cornerItems[Config.hotCorners.topLeft]
-            onSelected: item => GlobalConfig.hotCorners.topLeft = root.cornerItems.indexOf(item)
+            active: root.cornerItems[HotCornerActions.indexFor(true, true)]
+            onSelected: item => {
+                const idx = root.cornerItems.indexOf(item);
+                if (idx >= 0 && idx < HotCornerActions.options.length)
+                    HotCornerActions.setCorner("topLeft", HotCornerActions.options[idx].id);
+            }
         }
 
         SelectRow {
@@ -138,8 +153,12 @@ PageBase {
             menuOnTop: true
             fallbackIcon: "north_east"
             menuItems: root.cornerItems
-            active: root.cornerItems[Config.hotCorners.topRight]
-            onSelected: item => GlobalConfig.hotCorners.topRight = root.cornerItems.indexOf(item)
+            active: root.cornerItems[HotCornerActions.indexFor(true, false)]
+            onSelected: item => {
+                const idx = root.cornerItems.indexOf(item);
+                if (idx >= 0 && idx < HotCornerActions.options.length)
+                    HotCornerActions.setCorner("topRight", HotCornerActions.options[idx].id);
+            }
         }
 
         SelectRow {
@@ -148,8 +167,12 @@ PageBase {
             menuOnTop: true
             fallbackIcon: "south_west"
             menuItems: root.cornerItems
-            active: root.cornerItems[Config.hotCorners.bottomLeft]
-            onSelected: item => GlobalConfig.hotCorners.bottomLeft = root.cornerItems.indexOf(item)
+            active: root.cornerItems[HotCornerActions.indexFor(false, true)]
+            onSelected: item => {
+                const idx = root.cornerItems.indexOf(item);
+                if (idx >= 0 && idx < HotCornerActions.options.length)
+                    HotCornerActions.setCorner("bottomLeft", HotCornerActions.options[idx].id);
+            }
         }
 
         SelectRow {
@@ -158,8 +181,12 @@ PageBase {
             menuOnTop: true
             fallbackIcon: "south_east"
             menuItems: root.cornerItems
-            active: root.cornerItems[Config.hotCorners.bottomRight]
-            onSelected: item => GlobalConfig.hotCorners.bottomRight = root.cornerItems.indexOf(item)
+            active: root.cornerItems[HotCornerActions.indexFor(false, false)]
+            onSelected: item => {
+                const idx = root.cornerItems.indexOf(item);
+                if (idx >= 0 && idx < HotCornerActions.options.length)
+                    HotCornerActions.setCorner("bottomRight", HotCornerActions.options[idx].id);
+            }
         }
 
         StepperRow {

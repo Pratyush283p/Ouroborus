@@ -4,6 +4,7 @@ import Quickshell
 import Caelestia.Config
 import qs.components
 import qs.components.controls
+import qs.services
 import qs.modules.bar as Bar
 import qs.modules.bar.popouts as BarPopouts
 
@@ -37,8 +38,8 @@ CustomMouseArea {
     // Hot corners: each corner of the screen can be given a panel to open when the pointer comes
     // to rest in it (set in settings, under Panels)
     readonly property int hotCornerSize: GlobalConfig.hotCorners.size
-    // What the corner the pointer is resting in is set to open, or None while it is in none of them
-    property int armedAction: HotCornerAction.None
+    // What the corner the pointer is resting in is set to open, or "none" while it is in none of them
+    property string armedAction: "none"
     // Set when a corner pulls the sidebar out, so it slides back in once the pointer leaves it, the
     // same way it does when Config.sidebar.showOnHover is on
     property bool sidebarCornerActive
@@ -50,22 +51,28 @@ CustomMouseArea {
 
     // The panel a point in a corner is set to open, or None if it is in no corner, the shell is
     // showing a fullscreen window, or the panel the corner names is switched off
-    function cornerAction(x: real, y: real): int {
+    function cornerAction(x: real, y: real): string {
         if (fullscreen)
-            return HotCornerAction.None;
+            return "none";
 
         const size = root.hotCornerSize;
         const left = x <= size;
         const right = x >= width - size;
         const top = y <= size;
         if ((!left && !right) || (!top && y < height - size))
-            return HotCornerAction.None;
+            return "none";
 
-        const action = top ? (left ? Config.hotCorners.topLeft : Config.hotCorners.topRight) : left ? Config.hotCorners.bottomLeft : Config.hotCorners.bottomRight;
-        if (action === HotCornerAction.Overview && !Config.overview.enabled)
-            return HotCornerAction.None;
-        if (action === HotCornerAction.Sidebar && !Config.sidebar.enabled)
-            return HotCornerAction.None;
+        const action = HotCornerActions.actionFor(top, left);
+        if (action === "overview" && !Config.overview.enabled)
+            return "none";
+        if (action === "sidebar" && !Config.sidebar.enabled)
+            return "none";
+        if (action === "utilities" && !Config.utilities.enabled)
+            return "none";
+        if (action === "dashboard" && !Config.dashboard.enabled)
+            return "none";
+        if (action === "launcher" && !Config.launcher.enabled)
+            return "none";
 
         return action;
     }
@@ -76,7 +83,7 @@ CustomMouseArea {
             return;
 
         root.armedAction = action;
-        if (action === HotCornerAction.None)
+        if (action === "none")
             hotCornerTimer.stop();
         else
             hotCornerTimer.restart();
@@ -292,12 +299,17 @@ CustomMouseArea {
 
         interval: 150
         onTriggered: {
-            if (root.armedAction === HotCornerAction.Overview)
+            if (root.armedAction === "overview")
                 root.screenState.overview = true;
-            else if (root.armedAction === HotCornerAction.Sidebar) {
+            else if (root.armedAction === "sidebar") {
                 root.sidebarCornerActive = true;
                 root.screenState.sidebar = true;
-            }
+            } else if (root.armedAction === "utilities")
+                root.screenState.utilities = true;
+            else if (root.armedAction === "dashboard")
+                root.screenState.dashboard = true;
+            else if (root.armedAction === "launcher")
+                root.screenState.launcher = true;
         }
     }
 
@@ -311,7 +323,7 @@ CustomMouseArea {
 
     onContainsMouseChanged: {
         if (!containsMouse) {
-            root.armedAction = HotCornerAction.None;
+            root.armedAction = "none";
             hotCornerTimer.stop();
 
             // Only hide if not activated by shortcut
