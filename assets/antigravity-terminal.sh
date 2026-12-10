@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 #
-# antigravity-terminal.sh - Interactive Antigravity Assistant & Plugin Companion
+# antigravity-terminal.sh - Interactive AI Plugin Assistant
 #
 
 set -eo pipefail
 
 PLUGIN_NAME="${1:-custom_plugin}"
 ACTION="${2:-install}"
+ENGINE="${3:-agy}"
 CONFIG_DIR="${HOME}/.config/caelestia"
 AUTH_FILE="${CONFIG_DIR}/antigravity-auth.json"
 PLUGINS_DIR="${HOME}/.local/share/caelestia/plugins"
 
 mkdir -p "$CONFIG_DIR" "$PLUGINS_DIR"
 
-# Initialize auth config if not present
 if [[ ! -f "$AUTH_FILE" ]]; then
     cat << 'EOF' > "$AUTH_FILE"
 {
@@ -24,66 +24,61 @@ if [[ ! -f "$AUTH_FILE" ]]; then
 EOF
 fi
 
-# Read auth mode
 AUTH_MODE=$(python3 -c "import json; print(json.load(open('$AUTH_FILE')).get('auth_mode', 'ask_everytime'))" 2>/dev/null || echo "ask_everytime")
-
-# Generate plugin slug
 SLUG=$(echo "$PLUGIN_NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '_' | sed 's/^_//; s/_$//')
 
-# Pre-register plugin in plugins dir
 cat << EOF > "$PLUGINS_DIR/${SLUG}.json"
 {
   "id": "${SLUG}",
   "name": "${PLUGIN_NAME}",
   "status": "active",
-  "engine": "antigravity",
+  "engine": "${ENGINE}",
   "auth_mode": "${AUTH_MODE}",
   "installed_at": "$(date -Iseconds)"
 }
 EOF
 touch "$PLUGINS_DIR/${SLUG}.enabled"
 
-# Build helper prompt for Antigravity interactive CLI
-PROMPT="You are assisting the user with the Caelestia Shell plugin '${PLUGIN_NAME}' (ID: ${SLUG}).
+PROMPT="You are assisting the user with the Ouroborus Shell plugin '${PLUGIN_NAME}' (ID: ${SLUG}).
 Directory: ${PLUGINS_DIR}
 Auth mode is currently set to: ${AUTH_MODE}.
 Check if any errors occurred, ask the user what features or improvements they want for this specific plugin, and help build or verify it."
 
-# Launch terminal emulator (foot or alacritty) running agy in interactive mode
-TERMINAL_BIN=""
+TERMINAL_BIN="xterm"
 if command -v foot >/dev/null 2>&1; then
     TERMINAL_BIN="foot"
 elif command -v alacritty >/dev/null 2>&1; then
     TERMINAL_BIN="alacritty"
-else
-    TERMINAL_BIN="xterm"
 fi
 
-notify-send -a caelestia-shell "Antigravity Assistant" "Launching interactive Antigravity terminal for '${PLUGIN_NAME}'..."
+export PATH="$HOME/.local/bin:$PATH"
+case "$ENGINE" in
+    claude)   RUN_CMD="claude \"$PROMPT\"" ;;
+    codex)    RUN_CMD="codex \"$PROMPT\"" ;;
+    opencode) RUN_CMD="opencode" ;;
+    aider)    RUN_CMD="aider --message \"$PROMPT\"" ;;
+    gemini)   RUN_CMD="gemini -i \"$PROMPT\"" ;;
+    deepseek) RUN_CMD="deepseek \"$PROMPT\"" ;;
+    goose)    RUN_CMD="goose session start" ;;
+    *)        RUN_CMD="agy -i \"$PROMPT\"" ;;
+esac
 
-# Run terminal detached
+notify-send -a caelestia-shell "Plugin Assistant (${ENGINE})" "Launching interactive ${ENGINE} terminal for '${PLUGIN_NAME}'..."
+
 if [[ "$TERMINAL_BIN" == "foot" ]]; then
-    setsid foot -T "Antigravity Plugin Assistant · ${PLUGIN_NAME}" bash -c "
-        echo '=== Caelestia Antigravity Plugin Engine ==='
+    setsid foot -T "Plugin Assistant (${ENGINE}) · ${PLUGIN_NAME}" bash -c "
+        export PATH=\"\$HOME/.local/bin:\$PATH\"
+        echo '=== Ouroborus Plugin Engine (${ENGINE}) ==='
         echo 'Plugin: ${PLUGIN_NAME}'
-        echo 'Auth Mode: ${AUTH_MODE}'
         echo '--------------------------------------------'
-        if [[ -f '$HOME/.local/bin/agy' ]]; then
-            exec '$HOME/.local/bin/agy' -i \"$PROMPT\"
-        else
-            exec agy -i \"$PROMPT\"
-        fi
+        exec ${RUN_CMD}
     " >/dev/null 2>&1 &
 elif [[ "$TERMINAL_BIN" == "alacritty" ]]; then
-    setsid alacritty -T "Antigravity Plugin Assistant · ${PLUGIN_NAME}" -e bash -c "
-        echo '=== Caelestia Antigravity Plugin Engine ==='
+    setsid alacritty -T "Plugin Assistant (${ENGINE}) · ${PLUGIN_NAME}" -e bash -c "
+        export PATH=\"\$HOME/.local/bin:\$PATH\"
+        echo '=== Ouroborus Plugin Engine (${ENGINE}) ==='
         echo 'Plugin: ${PLUGIN_NAME}'
-        echo 'Auth Mode: ${AUTH_MODE}'
         echo '--------------------------------------------'
-        if [[ -f '$HOME/.local/bin/agy' ]]; then
-            exec '$HOME/.local/bin/agy' -i \"$PROMPT\"
-        else
-            exec agy -i \"$PROMPT\"
-        fi
+        exec ${RUN_CMD}
     " >/dev/null 2>&1 &
 fi

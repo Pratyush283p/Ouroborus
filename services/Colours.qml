@@ -131,6 +131,30 @@ Singleton {
             }
         };
         load(JSON.stringify(mapped), false);
+        const pri = strip(skwd.primary);
+        const surfVar = strip(skwd.surfaceVariant || skwd.outline);
+        const bg = strip(skwd.background || skwd.surface);
+        const fg = strip(skwd.surfaceText || "e8e0e2");
+        if (pri) {
+            if (Hypr.usingLua) {
+                Hypr.extras.batchMessage([
+                    `eval hl.config({ general = { ["col.active_border"] = "rgb(${pri})", ["col.inactive_border"] = "rgb(${surfVar})" } })`
+                ]);
+            } else {
+                Hypr.extras.batchMessage([
+                    `keyword general:col.active_border rgb(${pri})`,
+                    `keyword general:col.inactive_border rgb(${surfVar})`
+                ]);
+            }
+            const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07`;
+            seqFile.setText(seq);
+        }
+    }
+
+    FileView {
+        id: seqFile
+        path: `${Paths.state}/sequences.txt`
+        printErrors: false
     }
 
     function setMode(mode: string): void {

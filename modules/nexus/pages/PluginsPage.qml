@@ -18,6 +18,59 @@ PageBase {
     id: root
 
     property string authMode: "ask_everytime"
+    property string selectedAiCli: "agy"
+    property var installedAiClis: [{ id: "agy", label: "Antigravity" }]
+
+    readonly property var aiCatalog: [
+        { id: "agy", label: "Antigravity", bin: "agy" },
+        { id: "claude", label: "Claude Code", bin: "claude" },
+        { id: "codex", label: "Codex", bin: "codex" },
+        { id: "opencode", label: "OpenCode", bin: "opencode" },
+        { id: "deepseek", label: "DeepSeek", bin: "deepseek" },
+        { id: "aider", label: "Aider", bin: "aider" },
+        { id: "gemini", label: "Gemini CLI", bin: "gemini" },
+        { id: "goose", label: "Goose", bin: "goose" }
+    ]
+
+    function selectedAiLabel(): string {
+        const found = aiCatalog.find(a => a.id === selectedAiCli);
+        return found ? found.label : "Antigravity";
+    }
+
+    function refreshAiClis(): void {
+        if (!aiDetectProc.running)
+            aiDetectProc.running = true;
+    }
+
+    Component.onCompleted: refreshAiClis()
+    onVisibleChanged: {
+        if (visible)
+            refreshAiClis();
+    }
+
+    Process {
+        id: aiDetectProc
+        command: ["sh", "-c", "export PATH=\"$HOME/.local/bin:$PATH\"; for b in agy claude codex opencode deepseek aider gemini goose; do command -v \"$b\" >/dev/null 2>&1 && echo \"$b\"; done"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const foundSet = {};
+                for (const line of text.trim().split(/\s+/)) {
+                    if (line)
+                        foundSet[line] = true;
+                }
+                const list = [];
+                for (const entry of root.aiCatalog) {
+                    if (foundSet[entry.bin])
+                        list.push({ id: entry.id, label: entry.label });
+                }
+                if (list.length === 0)
+                    list.push({ id: "agy", label: "Antigravity" });
+                root.installedAiClis = list;
+                if (!list.some(item => item.id === root.selectedAiCli))
+                    root.selectedAiCli = list[0].id;
+            }
+        }
+    }
 
     function setAuthMode(mode: string): void {
         authMode = mode;
@@ -144,6 +197,7 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
@@ -197,22 +251,67 @@ PageBase {
 
                     onAccepted: {
                         if (text.trim().length > 0) {
-                            Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), text.trim(), "install"]);
+                            Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), text.trim(), "install", root.selectedAiCli]);
                             text = "";
                         }
                     }
                 }
 
                 TextButton {
-                    text: Tr.tr("Install with Antigravity")
+                    text: Tr.tr("Build with %1").arg(root.selectedAiLabel())
                     type: TextButton.Filled
                     onClicked: {
                         let val = customPluginInput.text.trim();
                         if (val.length === 0)
                             val = "custom_feature";
-                        Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), val, "install"]);
+                        Quickshell.execDetached(["bash", Quickshell.shellPath("assets/antigravity-terminal.sh"), val, "install", root.selectedAiCli]);
                         customPluginInput.text = "";
                     }
+                }
+            }
+        }
+
+        // Installed AI Engine Selector (auto-detected)
+        ConnectedRect {
+            Layout.fillWidth: true
+            last: true
+            implicitHeight: aiEngineRow.implicitHeight + Tokens.padding.small * 2
+
+            RowLayout {
+                id: aiEngineRow
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.small
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    text: Tr.tr("AI Engine:")
+                    font: Tokens.font.label.medium
+                    color: Colours.palette.m3onSurfaceVariant
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Tokens.spacing.small
+
+                    Repeater {
+                        model: root.installedAiClis
+
+                        TextButton {
+                            required property var modelData
+                            text: modelData.label
+                            type: root.selectedAiCli === modelData.id ? TextButton.Filled : TextButton.Tonal
+                            onClicked: root.selectedAiCli = modelData.id
+                        }
+                    }
+                }
+
+                IconButton {
+                    icon: "refresh"
+                    type: IconButton.Text
+                    onClicked: root.refreshAiClis()
                 }
             }
         }
@@ -244,22 +343,30 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("Pomodoro Focus Engine")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Interactive interval timers with Dynamic Island Notch alerts and break notifications")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
 
                 RowLayout {
+                    Layout.preferredWidth: 170
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     spacing: Tokens.spacing.small
+                    Item { Layout.fillWidth: true }
 
                     IconButton {
                         icon: "terminal"
@@ -299,22 +406,30 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("Synced Lyrics Karaoke Streamer")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Floating synchronized karaoke lyrics matched to active MPRIS music player")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
 
                 RowLayout {
+                    Layout.preferredWidth: 170
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     spacing: Tokens.spacing.small
+                    Item { Layout.fillWidth: true }
 
                     IconButton {
                         icon: "terminal"
@@ -354,22 +469,30 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("Moewall & Wallhaven Live Wallpaper Feeder")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Fetches high-resolution anime and live wallpapers straight into your 3D carousel")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
 
                 RowLayout {
+                    Layout.preferredWidth: 170
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     spacing: Tokens.spacing.small
+                    Item { Layout.fillWidth: true }
 
                     IconButton {
                         icon: "terminal"
@@ -410,22 +533,30 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("System Memory Optimizer & Cache Trim")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Background automated compaction and clean memory reclamation")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
 
                 RowLayout {
+                    Layout.preferredWidth: 170
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                     spacing: Tokens.spacing.small
+                    Item { Layout.fillWidth: true }
 
                     IconButton {
                         icon: "terminal"
@@ -470,16 +601,21 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("Ask Password Every Time (Secure)")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Always prompt interactively in the terminal whenever elevated sudo commands run")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
@@ -512,16 +648,21 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
                         text: Tr.tr("Auto-Use Admin Password (Seamless)")
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.body.small
                     }
 
                     StyledText {
                         text: Tr.tr("Automatically authorize administrative operations without asking every single prompt")
                         color: Colours.palette.m3outline
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
                         font: Tokens.font.label.small
                     }
                 }
@@ -558,6 +699,7 @@ PageBase {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: 0
                     spacing: 2
 
                     StyledText {
