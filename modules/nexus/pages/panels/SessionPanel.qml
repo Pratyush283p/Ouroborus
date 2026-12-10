@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
+import qs.services
 import qs.modules.nexus.common
 
 // What the session menu (the panel that slides in with the session keybind) offers. The animation in

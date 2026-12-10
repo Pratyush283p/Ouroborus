@@ -30,6 +30,8 @@ Item {
                 required property int index
 
                 readonly property real rawVal: {
+                    if (!root.hasAudio)
+                        return 0;
                     const vals = Audio.cava.values;
                     if (!vals || vals.length === 0)
                         return 0;

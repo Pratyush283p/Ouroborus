@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
+import qs.services
 import qs.modules.nexus.common
 
 // The bar's own entries (Config.bar.entries), same list-editor pattern BarStatusIcons.qml
