@@ -50,6 +50,7 @@ ouroborus start
   - Hardware-accelerated static and live video wallpaper playback (`skwd-wall-still` / `skwd-wall-vk`).
   - Interactive 3D/slice/depth wallpaper selector (`>wallpaper`), Colour Studio (`c`), and desktop clock widgets (`e`) with `Depth::Behind` foreground masking on static wallpapers and per-wallpaper widget memory.
   - Custom `WallpaperCrop` tool (`Crop` in Colour Studio) for non-destructive framing/zooming of both static and video wallpapers with persistent per-wallpaper crop memory.
+    Install the Python package `ispc-texcomp` in the crop tool's Python environment to refresh Skwd's compressed selector thumbnails.
   - Update-safe patch workflow (`scripts/skwd-wall/update-skwd-wall` + `scripts/skwd-wall/skwd-custom.patch`).
 - **Dynamic Notch Island**: Expands for MPRIS media controls, playback animations, download progress, and notifications.
 - **Nexus Control Center**: Unified settings interface for panels, keybindings, assets, themes, weather, and non-destructive shell updates.

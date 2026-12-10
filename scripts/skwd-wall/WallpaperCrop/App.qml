@@ -95,6 +95,10 @@ PanelWindow {
         stdout: StdioCollector {
             onStreamFinished: {
                 const out = text.trim();
+                if (!out) {
+                    win.saving = false;
+                    return;
+                }
                 const copy = Object.assign({}, win.savedCrops);
                 copy[win.imagePath] = {
                     panX: win.panX,
@@ -103,9 +107,7 @@ PanelWindow {
                     croppedPath: out
                 };
                 cropStore.setText(JSON.stringify(copy));
-                if (out) {
-                    Quickshell.execDetached(["/home/pratyush283p/.local/bin/skwd-helm", "apply", out]);
-                }
+                Quickshell.execDetached(["skwd-helm", "apply", out]);
                 Qt.quit();
             }
         }

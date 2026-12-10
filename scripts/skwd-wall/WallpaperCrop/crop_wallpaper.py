@@ -1,11 +1,123 @@
 #!/usr/bin/env python3
 """Render a high-quality cropped/framed wallpaper from a full-resolution image."""
+import json
+import struct
+import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
-from PIL import Image
+from tempfile import NamedTemporaryFile
+
+from PIL import Image, ImageOps
+
+
+def write_preview(path, *, image=None, data=None):
+    # Replace the cache entry in one step so a running picker can't read a partial file.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            if image is not None:
+                image.save(stream, "WEBP", quality=95)
+            else:
+                stream.write(data)
+            stream.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def block_paths(thumb):
+    stem = str(thumb).removesuffix(".webp")
+    for directory, prefix in (("thumbs", ""), ("video-thumbs", "vid--"), ("we-thumbs", "we--")):
+        marker = f"/{directory}/"
+        if marker in stem:
+            root, name = stem.split(marker, 1)
+            return Path(root) / "blocks" / (prefix + name)
+    return None
+
+
+def compress_preview(preview):
+    import ispc_texcomp as encoder
+
+    def surface(image):
+        return encoder.RGBASurface(image.tobytes(), image.width, image.height)
+
+    profile = encoder.BC7EncSettings.from_profile("fast")
+    rgba = preview.convert("RGBA")
+    far = BytesIO()
+    rgba.resize((160, 88), Image.Resampling.LANCZOS).save(far, "DDS", pixel_format="DXT1")
+    table = bytearray()
+    payload = bytearray()
+    width, height = rgba.size
+    # SKB1 stores a BC7 mip chain with a table of unpadded dimensions.
+    while min(width, height) >= 16:
+        level = rgba.resize((width, height), Image.Resampling.LANCZOS)
+        padded_width, padded_height = (width + 3) & ~3, (height + 3) & ~3
+        if level.size != (padded_width, padded_height):
+            padded = Image.new("RGBA", (padded_width, padded_height))
+            padded.paste(level)
+            padded.paste(level.crop((0, height - 1, width, height)).resize(
+                (width, padded_height - height), Image.Resampling.NEAREST
+            ), (0, height))
+            level = padded
+        blocks = encoder.compress_blocks_bc7(surface(level), profile)
+        table.extend(struct.pack("<HHI", width, height, len(blocks)))
+        payload.extend(blocks)
+        width //= 2
+        height //= 2
+
+    header = struct.pack("<4sBBHHH", b"SKB1", 0, len(table) // 8, *rgba.size, 0)
+    return far.getvalue()[128:], header + table + payload
+
+
+def refresh_selector(src_path, image):
+    try:
+        raw = subprocess.check_output(["skwd-helm", "list", "--json"], timeout=5)
+    except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f"Skwd thumbnail refresh unavailable: {error}", file=sys.stderr)
+        return
+
+    source = src_path.resolve()
+    rows = [
+        row for row in json.loads(raw)["wallpapers"]
+        if any(path and Path(path).resolve() == source for path in (row.get("path"), row.get("video_file")))
+    ]
+    if not rows:
+        return
+
+    preview = ImageOps.pad(image, (640, 360), Image.Resampling.LANCZOS)
+    try:
+        far, near = compress_preview(preview)
+    except ImportError:
+        print("Install ispc-texcomp to refresh Skwd's compressed thumbnails.", file=sys.stderr)
+        return
+
+    for row in rows:
+        for key in ("thumb", "thumb_sm"):
+            if not row.get(key):
+                continue
+            thumb = Path(row[key])
+            write_preview(thumb, image=preview)
+            if key == "thumb":
+                tall = thumb.with_name(f"{thumb.stem}.tall.webp")
+                if tall.exists():
+                    write_preview(tall, image=preview)
+                base = block_paths(thumb)
+                if base is not None:
+                    write_preview(Path(f"{base}.bc1"), data=far)
+                    write_preview(Path(f"{base}.bc7"), data=near)
+
+    # Closing the warm selector clears its GPU atlas. It reads the new textures on the next open.
+    subprocess.run(["skwd-helm", "ui", "close"], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=5, check=False)
 
 
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "--refresh-thumbnail":
+        with Image.open(sys.argv[3]) as crop:
+            refresh_selector(Path(sys.argv[2]), crop.convert("RGB"))
+        return 0
     if len(sys.argv) < 7:
         return 1
     src_path = Path(sys.argv[1])
@@ -22,9 +134,6 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     is_video = src_path.suffix.lower() in {".mp4", ".webm", ".mkv", ".mov", ".avi"}
     out_path = out_dir / f"{src_path.stem}_crop{src_path.suffix if is_video else '.jpg'}"
-
-    import json
-    import subprocess
 
     if is_video:
         probe = subprocess.check_output(
@@ -121,28 +230,10 @@ def main() -> int:
         except Exception:
             pass
 
-    # Update skwd-wall-v2 preview thumbnails & clear BC1/BC7 blocks so selector shows crisp cropped framing
     try:
-        raw = subprocess.check_output(["/home/pratyush283p/.local/bin/skwd-helm", "list", "--json"], timeout=5)
-        for w in json.loads(raw).get("wallpapers", []):
-            if w.get("path") == str(src_path):
-                for tkey in ("thumb", "thumb_sm"):
-                    tp = w.get(tkey)
-                    if tp:
-                        tp_path = Path(tp)
-                        resized.resize((640, 360), Image.Resampling.LANCZOS).save(tp_path, "WEBP", quality=95)
-                        if tkey == "thumb":
-                            tall_path = tp_path.with_name(f"{tp_path.stem}.tall.webp")
-                            if tall_path.exists():
-                                resized.resize((640, 360), Image.Resampling.LANCZOS).save(tall_path, "WEBP", quality=95)
-                            blocks_dir = Path.home() / ".cache" / "skwd-wall-v2" / "blocks"
-                            stem = f"vid--{tp_path.stem}" if is_video else tp_path.stem
-                            for ext in (".bc1", ".bc7"):
-                                (blocks_dir / f"{stem}{ext}").unlink(missing_ok=True)
-                subprocess.run(["pkill", "-x", "skwd-wall-v2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                break
-    except Exception:
-        pass
+        refresh_selector(src_path, resized)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"Skwd thumbnail refresh failed: {error}", file=sys.stderr)
 
     print(str(out_path))
     return 0
