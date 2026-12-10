@@ -47,7 +47,7 @@ PageBase {
             refreshAiClis();
     }
 
-    Process {
+    readonly property Process aiDetectProc: Process {
         id: aiDetectProc
         command: ["sh", "-c", "export PATH=\"$HOME/.local/bin:$PATH\"; for b in agy claude codex opencode deepseek aider gemini goose; do command -v \"$b\" >/dev/null 2>&1 && echo \"$b\"; done"]
         stdout: StdioCollector {
