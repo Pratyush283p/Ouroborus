@@ -18,12 +18,27 @@ Singleton {
 
     function presetLabel(): string {
         if (preset === "warm")
-            return Tr.tr("Warm");
+            return qsTr("Warm");
         if (preset === "dark")
-            return Tr.tr("Dimmed");
+            return qsTr("Dimmed");
         if (preset === "grayscale")
-            return Tr.tr("Cool Dim");
-        return Tr.tr("Normal");
+            return qsTr("Cool Dim");
+        return qsTr("Normal");
+    }
+
+    function presetIcon(): string {
+        if (preset === "warm")
+            return "wb_sunny";
+        if (preset === "dark")
+            return "brightness_2";
+        if (preset === "grayscale")
+            return "ac_unit";
+        return "contrast";
+    }
+
+    function setPreset(name: string): void {
+        if (presets.includes(name))
+            preset = name;
     }
 
     function cyclePreset(): void {

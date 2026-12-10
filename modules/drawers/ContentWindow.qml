@@ -179,6 +179,8 @@ StyledWindow {
         }
         windows: [root]
         onCleared: {
+            if (root.screenState.launcher)
+                ShellState.lastLauncherClearedAt = Date.now();
             root.screenState.launcher = false;
             root.screenState.session = false;
             root.screenState.sidebar = false;

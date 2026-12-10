@@ -17,8 +17,8 @@ import qs.utils
 Variants {
     id: root
 
-    property bool enabled: false
-    readonly property list<string> pinnedApps: ["firefox", "foot", "code", "spotify"]
+    property bool enabled: DockState.enabled
+    readonly property var pinnedApps: DockState.pinnedApps
 
     model: root.enabled ? Quickshell.screens : []
 
@@ -28,6 +28,22 @@ Variants {
         required property ShellScreen modelData
 
         property bool revealHover: false
+        readonly property bool launcherOpen: ShellState.anyLauncherOpen()
+
+        Timer {
+            id: initialRevealTimer
+
+            interval: 2000
+            onTriggered: {
+                if (!hoverTarget.containsMouse)
+                    win.revealHover = false;
+            }
+        }
+
+        Component.onCompleted: {
+            revealHover = true;
+            initialRevealTimer.restart();
+        }
 
         screen: modelData
         name: "dock"
@@ -58,7 +74,7 @@ Variants {
 
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: win.revealHover ? Tokens.padding.medium : -height
+                anchors.bottomMargin: (win.revealHover && !win.launcherOpen) ? Tokens.padding.medium : -height
                 width: row.implicitWidth + Tokens.padding.medium * 2
                 height: 54
                 radius: height / 2
@@ -96,9 +112,15 @@ Variants {
                             id: appItem
 
                             required property string modelData
-                            readonly property string iconName: DesktopEntries.heuristicLookup(modelData)?.icon ?? modelData
+                            readonly property var entry: DesktopEntries.heuristicLookup(modelData)
+                            readonly property string iconName: entry?.icon ?? modelData
                             readonly property string iconSource: Quickshell.hasThemeIcon(iconName) ? Quickshell.iconPath(iconName) : ""
-                            readonly property bool running: [...Hypr.toplevels.values].some(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(modelData.toLowerCase()))
+                            readonly property bool running: [...Hypr.toplevels.values].some(t => {
+                                const cls = (t.lastIpcObject?.class ?? "").toLowerCase();
+                                const target = modelData.toLowerCase();
+                                const sc = (entry?.startupClass ?? "").toLowerCase();
+                                return (cls && cls.includes(target)) || (sc && cls.includes(sc));
+                            })
 
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 42
@@ -150,6 +172,8 @@ Variants {
                                     const match = [...Hypr.toplevels.values].find(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(appItem.modelData.toLowerCase()));
                                     if (match?.address)
                                         Hypr.focusWindow(match.address);
+                                    else if (appItem.entry)
+                                        appItem.entry.execute();
                                     else
                                         Quickshell.execDetached([appItem.modelData]);
                                 }

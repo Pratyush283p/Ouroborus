@@ -164,6 +164,11 @@ QtObject {
                 Component {
                     SystemPanel {}
                 }
+
+                // Floating app dock sub-page
+                Component {
+                    DockPanel {}
+                }
             }
         },
         Component {

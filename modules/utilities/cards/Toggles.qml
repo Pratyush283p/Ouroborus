@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Bluetooth
+import Caelestia
 import Caelestia.Components
 import Caelestia.Config
 import Caelestia.I18n
@@ -39,6 +40,9 @@ StyledRect {
 
         if (!seenIds.has("notch")) {
             base.push({ id: "notch", enabled: true });
+        }
+        if (!seenIds.has("screenShader")) {
+            base.push({ id: "screenShader", enabled: true });
         }
         return base;
     }
@@ -227,13 +231,13 @@ StyledRect {
                 DelegateChoice {
                     roleValue: "screenShader"
                     delegate: Toggle {
-                        icon: "contrast"
+                        icon: ScreenShaders.presetIcon()
                         checked: ScreenShaders.preset !== "normal"
                         optimistic: false
                         inactiveOnColour: Colours.palette.m3onSurfaceVariant
                         onClicked: {
                             ScreenShaders.cyclePreset();
-                            Toaster.toast(Tr.tr("Screen Shader"), ScreenShaders.presetLabel(), "contrast", Toast.Info);
+                            Toaster.toast(qsTr("Screen Shader"), ScreenShaders.presetLabel(), ScreenShaders.presetIcon(), Toast.Info);
                         }
                     }
                 }

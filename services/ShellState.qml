@@ -12,6 +12,7 @@ Singleton {
     // NOTE(fork): whether the session lock is up, published here by modules/lock/Lock.qml so
     // anything that has to know (the notch's island, say) does not have to reach into the lock
     property bool sessionLocked
+    property real lastLauncherClearedAt: 0
 
     signal screenshotRequested(bool freeze)
 
@@ -21,6 +22,10 @@ Singleton {
 
     function anyDashboardOpen(): bool {
         return states.instances.some(s => s.dashboard);
+    }
+
+    function anyLauncherOpen(): bool {
+        return states.instances.some(s => s.launcher);
     }
 
     // NOTE(fork): whether something is covering the notch - the session lock, or a drawer the

@@ -32,6 +32,7 @@ PageBase {
             settings: Tr.tr("Settings"),
             gameMode: Tr.tr("Game mode"),
             wallpaperPlaying: Tr.tr("Live wallpaper"),
+            screenShader: Tr.tr("Screen shader"),
             dnd: Tr.tr("Do not disturb"),
             vpn: Tr.tr("VPN")
         })

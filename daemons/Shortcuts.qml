@@ -29,8 +29,8 @@ Scope {
         name: "dock"
         description: "Toggle floating app dock"
         onPressed: {
-            if (root.dock)
-                root.dock.enabled = !root.dock.enabled;
+            DockState.toggle();
+            Toaster.toast(qsTr("App Dock"), DockState.enabled ? qsTr("Enabled") : qsTr("Disabled"), "dock_to_bottom", Toast.Info);
         }
     }
 
@@ -40,7 +40,7 @@ Scope {
         description: "Cycle screen shader preset"
         onPressed: {
             ScreenShaders.cyclePreset();
-            Toaster.toast(Tr.tr("Screen Shader"), ScreenShaders.presetLabel(), "contrast", Toast.Info);
+            Toaster.toast(qsTr("Screen Shader"), ScreenShaders.presetLabel(), "contrast", Toast.Info);
         }
     }
 
@@ -131,7 +131,11 @@ Scope {
         onReleased: {
             if (!root.launcherInterrupted && !root.hasFullscreen) {
                 const screenState = ShellState.forActive();
-                screenState.launcher = !screenState.launcher;
+                if (!screenState.launcher && Date.now() - ShellState.lastLauncherClearedAt < 450) {
+                    ShellState.lastLauncherClearedAt = 0;
+                } else {
+                    screenState.launcher = !screenState.launcher;
+                }
             }
             root.launcherInterrupted = false;
         }

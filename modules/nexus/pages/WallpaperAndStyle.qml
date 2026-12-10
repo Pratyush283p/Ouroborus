@@ -21,6 +21,13 @@ PageBase {
         return Tr.tr("%1%").arg(Math.round(value * 100));
     }
 
+    readonly property var shaderOptions: [
+        { id: "normal", label: Tr.tr("Normal"), icon: "contrast" },
+        { id: "warm", label: Tr.tr("Warm"), icon: "wb_sunny" },
+        { id: "dark", label: Tr.tr("Dimmed"), icon: "brightness_2" },
+        { id: "grayscale", label: Tr.tr("Cool Dim"), icon: "ac_unit" }
+    ]
+
     title: Tr.tr("Wallpaper & style")
 
     ColumnLayout {
@@ -305,6 +312,63 @@ PageBase {
             onToggled: {
                 Wallpapers.behaviorEnabled = checked;
                 Wallpapers.saveSettings();
+            }
+        }
+
+        SectionHeader {
+            text: Tr.tr("Screen shader")
+        }
+
+        ConnectedRect {
+            first: true
+            last: true
+            Layout.fillWidth: true
+            implicitHeight: shaderLayout.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: shaderLayout
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.medium
+                spacing: Tokens.spacing.small
+
+                Repeater {
+                    model: root.shaderOptions
+
+                    StyledRect {
+                        id: shaderChip
+
+                        required property var modelData
+                        readonly property bool active: ScreenShaders.preset === modelData.id
+
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        radius: Tokens.rounding.normal
+                        color: active ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh
+
+                        StateLayer {
+                            radius: parent.radius
+                            color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                            onClicked: ScreenShaders.setPreset(shaderChip.modelData.id)
+                        }
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: Tokens.spacing.extraSmall
+
+                            MaterialIcon {
+                                text: shaderChip.modelData.icon
+                                color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+                            }
+
+                            StyledText {
+                                text: shaderChip.modelData.label
+                                color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                                font: Tokens.font.label.medium
+                            }
+                        }
+                    }
+                }
             }
         }
     }
