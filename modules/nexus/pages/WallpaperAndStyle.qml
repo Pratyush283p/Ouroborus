@@ -48,8 +48,8 @@ PageBase {
 
             Loader {
                 anchors.centerIn: parent
-                opacity: Config.background.wallpaperEnabled ? 0 : 1
-                active: opacity > 0
+                opacity: 0
+                active: false
 
                 sourceComponent: ColumnLayout {
                     spacing: Tokens.spacing.small
@@ -105,7 +105,7 @@ PageBase {
                 id: mediaPreview
 
                 anchors.fill: parent
-                opacity: Config.background.wallpaperEnabled ? 1 : 0
+                opacity: 1
 
                 readonly property bool isLive: Wallpapers.isVideoPath(Wallpapers.current)
                 readonly property string liveSource: isLive ? Wallpapers.playbackPath(Wallpapers.current) : ""
@@ -207,7 +207,7 @@ PageBase {
                 type: IconTextButton.Tonal
                 horizontalPadding: Tokens.padding.extraLarge
                 verticalPadding: Tokens.padding.medium
-                disabled: !Config.background.wallpaperEnabled
+                disabled: false
                 onClicked: root.nState.openSubPage(1) // Wallpaper page
             }
 
@@ -232,22 +232,13 @@ PageBase {
                 type: IconTextButton.Tonal
                 horizontalPadding: Tokens.padding.extraLarge
                 verticalPadding: Tokens.padding.medium
-                disabled: !Config.background.wallpaperEnabled
-                onClicked: root.nState.openSubPage(4) // Settings page
+                disabled: false
+                onClicked: Quickshell.execDetached(["skwd-wall-v2", "--settings"])
             }
         }
 
         ToggleRow {
             first: true
-            // SEARCH: background image desktop picture
-            text: Tr.tr("Display wallpaper")
-            checked: Config.background.wallpaperEnabled
-            onToggled: GlobalConfig.background.wallpaperEnabled = checked
-        }
-
-        ToggleRow {
-            Layout.topMargin: Tokens.spacing.extraSmall / 2 - parent.spacing
-
             // SEARCH: opacity translucent see through
             text: Tr.tr("Transparency")
             // TRANSLATORS: %1/%2 = opacity values from 0 to 1 for the base surface and layered surfaces

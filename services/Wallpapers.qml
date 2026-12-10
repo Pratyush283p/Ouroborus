@@ -211,7 +211,21 @@ Searcher {
     function setWallpaper(path: string): void {
         actualCurrent = path;
         ensurePlaybackCache(path);
-        Quickshell.execDetached(["caelestia", "wallpaper", "-f", path, ...smartArg]);
+        Quickshell.execDetached(["skwd-helm", "apply", path]);
+    }
+
+    FileView {
+        path: `${Paths.home}/.cache/skwd-wall-v2/last-wallpaper.json`
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const data = JSON.parse(text());
+                if (data?.path)
+                    root.actualCurrent = data.path;
+            } catch (e) {}
+        }
     }
 
     function preview(path: string): void {
