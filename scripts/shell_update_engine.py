@@ -77,6 +77,7 @@ PROTECTED_FILES = {
     "services/ShellUpdater.qml",
     "services/ScreenShaders.qml",
     "services/Brightness.qml",
+    "services/Colours.qml",
     "modules/launcher/ContentList.qml",
     "modules/launcher/services/Actions.qml",
     "modules/areapicker/ScreenshotPreview.qml",

@@ -92,6 +92,47 @@ Singleton {
         }
     }
 
+    function loadSkwdColors(rawText: string): void {
+        if (root.scheme !== "dynamic")
+            return;
+        let skwd;
+        try {
+            skwd = JSON.parse(rawText);
+        } catch (e) {
+            return;
+        }
+        const strip = c => String(c || "").replace(/^#/, "");
+        if (!skwd.primary || !skwd.surface)
+            return;
+        const mapped = {
+            name: "dynamic",
+            flavour: "default",
+            mode: "dark",
+            variant: "content",
+            colours: {
+                background: strip(skwd.background || skwd.surface),
+                onBackground: strip(skwd.surfaceText),
+                surface: strip(skwd.surface),
+                surfaceContainer: strip(skwd.surfaceContainer),
+                surfaceContainerHigh: strip(skwd.surfaceVariant),
+                surfaceVariant: strip(skwd.surfaceVariant),
+                onSurface: strip(skwd.surfaceText),
+                onSurfaceVariant: strip(skwd.outline),
+                outline: strip(skwd.outline),
+                outlineVariant: strip(skwd.surfaceVariant),
+                primary: strip(skwd.primary),
+                onPrimary: strip(skwd.primaryText),
+                primaryContainer: strip(skwd.surfaceVariant),
+                onPrimaryContainer: strip(skwd.primary),
+                secondary: strip(skwd.tertiary || skwd.primary),
+                secondaryContainer: strip(skwd.surfaceVariant),
+                onSecondaryContainer: strip(skwd.surfaceText),
+                tertiary: strip(skwd.tertiary || skwd.primary)
+            }
+        };
+        load(JSON.stringify(mapped), false);
+    }
+
     function setMode(mode: string): void {
         Quickshell.execDetached(["caelestia", "scheme", "set", "--notify", "-m", mode]);
     }
@@ -131,7 +172,20 @@ Singleton {
         path: `${Paths.state}/scheme.json`
         watchChanges: true
         onFileChanged: reload()
-        onLoaded: root.load(text(), false)
+        onLoaded: {
+            root.load(text(), false);
+            if (root.scheme === "dynamic")
+                skwdColorsFile.reload();
+        }
+    }
+
+    FileView {
+        id: skwdColorsFile
+        path: `${Paths.home}/.cache/skwd-wall-v2/skwd-colors.json`
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.loadSkwdColors(text())
     }
 
     ImageAnalyser {
