@@ -154,7 +154,7 @@ Singleton {
     // Puts the output the user last picked back once the device is there (and the equalizer, if it is on, is ready).
     // Only once per start, so a device chosen afterwards by other means is not overridden
     function restoreOutput(): void {
-        if (outputRestored || !outputStateLoaded)
+        if (outputRestored || !outputStateLoaded || !Pipewire.ready)
             return;
 
         const node = sinks.find(s => s.name === lastOutput);
@@ -361,6 +361,10 @@ Singleton {
         return stream.properties["application.name"] || stream.description || stream.name || Tr.trCtx("Unknown application", "unknown application audio stream");
     }
 
+    function sameNodes(current: var, next: var): bool {
+        return current.length === next.length && Array.from(current).every((node, index) => node === next[index]);
+    }
+
     function refreshNodes(): void {
         const newSinks = [];
         const newSources = [];
@@ -384,14 +388,17 @@ Singleton {
             }
         }
 
-        root.sinks = newSinks;
-        root.sources = newSources;
-        root.streams = newStreams;
-        root.refreshPorts();
+        if (!sameNodes(root.sinks, newSinks))
+            root.sinks = newSinks;
+        if (!sameNodes(root.sources, newSources))
+            root.sources = newSources;
+        if (!sameNodes(root.streams, newStreams))
+            root.streams = newStreams;
     }
 
     onSinksChanged: {
         restoreOutput();
+        root.rebuildOutputDevices();
         root.refreshPorts();
     }
 
@@ -430,8 +437,17 @@ Singleton {
     // lazily-loaded singleton is created, so onValuesChanged would never fire.
     Component.onCompleted: {
         refreshNodes();
+        refreshPorts();
         previousSinkName = sink?.description || sink?.name || Tr.trCtx("Unknown device", "unknown audio device");
         previousSourceName = source?.description || source?.name || Tr.trCtx("Unknown device", "unknown audio device");
+    }
+
+    Connections {
+        function onReadyChanged(): void {
+            root.restoreOutput();
+        }
+
+        target: Pipewire
     }
 
     Connections {
@@ -480,6 +496,7 @@ Singleton {
 
     Timer {
         id: periodicPortTimer
+
         interval: 20000
         running: true
         repeat: true
@@ -504,9 +521,11 @@ Singleton {
 
     Process {
         id: sinkPortsProc
+
         command: ["pactl", "-f", "json", "list", "sinks"]
         stdout: StdioCollector {
             id: portCollector
+
             onStreamFinished: {
                 try {
                     const parsed = JSON.parse(portCollector.text);
@@ -526,6 +545,7 @@ Singleton {
 
     Process {
         id: setPortProc
+
         onExited: (code, status) => {
             sinkPortsProc.running = true;
         }

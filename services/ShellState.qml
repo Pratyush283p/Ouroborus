@@ -13,6 +13,8 @@ Singleton {
     // anything that has to know (the notch's island, say) does not have to reach into the lock
     property bool sessionLocked
 
+    signal screenshotRequested(bool freeze)
+
     function anySidebarOpen(): bool {
         return states.instances.some(s => s.sidebar);
     }

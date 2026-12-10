@@ -209,33 +209,74 @@ Searcher {
     }
 
     function setWallpaper(path: string): void {
-        actualCurrent = path;
-        ensurePlaybackCache(path);
-        Quickshell.execDetached([
-            "python3", "-c",
-            "import json, subprocess, sys\nfrom pathlib import Path\norig = sys.argv[1]\nhome = Path.home()\ntarget = orig\ncrop_f = home / '.local/share/caelestia/wallpaper_crops.json'\nif crop_f.exists():\n try:\n  cp = json.loads(crop_f.read_text()).get(orig, {}).get('croppedPath')\n  if cp and Path(cp).exists(): target = cp\n except Exception: pass\nwid_f = home / '.local/share/caelestia/wallpaper_widgets.json'\ncfg_f = home / '.config/skwd-wall-v2/config.json'\nif cfg_f.exists():\n try:\n  wmap = json.loads(wid_f.read_text()) if wid_f.exists() else {}\n  items = wmap.get(orig, [])\n  cfg = json.loads(cfg_f.read_text())\n  if cfg.get('widgets', {}).get('items', []) != items:\n   cfg.setdefault('widgets', {})['items'] = items\n   cfg_f.write_text(json.dumps(cfg, indent=2) + '\\n')\n except Exception: pass\nsubprocess.run(['skwd-helm', 'apply', target])",
-            path
-        ]);
-        skwdSyncTimer.restart();
+        const clean = path.startsWith("file://") ? Paths.toLocalFile(path) : path;
+        if (!clean)
+            return;
+
+        applyProc.pendingPath = clean;
+        if (!applyProc.running)
+            applyProc.startPending();
     }
 
-    Timer {
-        id: skwdSyncTimer
-        interval: 450
-        onTriggered: Colours.reloadSkwdColors()
+    Process {
+        id: applyProc
+
+        property string pendingPath
+        property string requestedPath
+
+        function startPending(): void {
+            if (!pendingPath)
+                return;
+            requestedPath = pendingPath;
+            pendingPath = "";
+            running = true;
+        }
+
+        command: ["python3", Quickshell.shellPath("scripts/skwd-apply-wallpaper.py"),
+            requestedPath, Paths.data, `${Quickshell.env("XDG_CONFIG_HOME") || Paths.home + "/.config"}/skwd-wall-v2/config.json`]
+        stderr: StdioCollector {
+            id: applyErrors
+        }
+        onExited: code => {
+            if (code === 0) {
+                root.actualCurrent = requestedPath;
+                root.ensurePlaybackCache(requestedPath);
+                Colours.reloadSkwdColors();
+            } else {
+                console.warn("Wallpaper application failed:", applyErrors.text.trim());
+            }
+            root.previewColourLock = false;
+            root.stopPreview();
+            Qt.callLater(() => applyProc.startPending());
+        }
     }
 
     FileView {
-        path: `${Paths.home}/.cache/skwd-wall-v2/last-wallpaper.json`
+        id: cropsView
+
+        path: `${Paths.data}/wallpaper_crops.json`
+        watchChanges: true
+        printErrors: false
+        blockLoading: true
+        onFileChanged: reload()
+    }
+
+    FileView {
+        path: `${Quickshell.env("XDG_CACHE_HOME") || Paths.home + "/.cache"}/skwd-wall-v2/last-wallpaper.json`
         watchChanges: true
         printErrors: false
         onFileChanged: reload()
         onLoaded: {
             try {
-                const data = JSON.parse(text());
-                if (data?.path)
-                    root.actualCurrent = data.path;
-                skwdSyncTimer.restart();
+                const path = JSON.parse(text()).path;
+                if (!path)
+                    return;
+                let original = path;
+                try {
+                    const crops = JSON.parse(cropsView.text());
+                    original = Object.keys(crops).find(key => crops[key]?.croppedPath === path) || path;
+                } catch (e) {}
+                root.actualCurrent = original;
             } catch (e) {}
         }
     }
@@ -411,22 +452,14 @@ Searcher {
 
     FileView {
         path: root.currentNamePath
-        watchChanges: true
         printErrors: false
-        onFileChanged: reload()
         onLoaded: {
-            let wall = text().trim();
-            if (!wall) {
-                wall = root.fallback;
-                Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
-            }
-            root.actualCurrent = wall;
-            root.previewColourLock = false;
+            if (!root.actualCurrent)
+                root.actualCurrent = text().trim() || root.fallback;
         }
         onLoadFailed: {
-            root.actualCurrent = root.fallback;
-            root.previewColourLock = false;
-            Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
+            if (!root.actualCurrent)
+                root.actualCurrent = root.fallback;
         }
     }
 

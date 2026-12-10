@@ -151,7 +151,7 @@ ClippingRectangle {
         }
 
         PauseAnimation {
-            duration: root.order * 30
+            duration: Math.max(0, root.order) * 30
         }
 
         ParallelAnimation {

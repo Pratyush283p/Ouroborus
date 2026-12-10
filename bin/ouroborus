@@ -80,9 +80,16 @@ For upstream ${SHELL_NAME} tools, you can also pass any standard subcommand.
 EOF
 }
 
+shell_pids() {
+    qs list -c caelestia -j 2>/dev/null |
+        python3 -c 'import json, sys; print(" ".join(str(instance["pid"]) for instance in json.load(sys.stdin)))' 2>/dev/null
+}
+
 cmd_start() {
-    if pgrep -x qs >/dev/null 2>&1; then
-        echo -e "${YELLOW}[!] Ouroborus is already running (PID: $(pgrep -x qs | tr '\n' ' ')).${RESET}"
+    local pids
+    pids=$(shell_pids)
+    if [[ -n "$pids" ]]; then
+        echo -e "${YELLOW}[!] Ouroborus is already running (PID: $pids).${RESET}"
         return 0
     fi
     echo -e "${GREEN}[*] Launching $SHELL_NAME...${RESET}"
@@ -91,10 +98,8 @@ cmd_start() {
         export LP_NUM_THREADS="${LP_NUM_THREADS:-1}"
     fi
     if [[ "${1:-}" == "-d" || "${1:-}" == "--daemon" || $# -eq 0 ]]; then
-        qs -c caelestia -n -d >/dev/null 2>&1 &
-        sleep 1
-        if pgrep -x qs >/dev/null 2>&1; then
-            echo -e "${GREEN}[✓] $SHELL_NAME running cleanly.${RESET}"
+        if qs -c caelestia -n -d && [[ -n "$(shell_pids)" ]]; then
+            echo -e "${GREEN}[✓] $SHELL_NAME running.${RESET}"
         else
             echo -e "${RED}[✗] Failed to start. Run 'ouroborus logs' to check for errors.${RESET}"
             return 1
@@ -105,31 +110,31 @@ cmd_start() {
 }
 
 cmd_stop() {
-    if ! pgrep -x qs >/dev/null 2>&1; then
+    local pids pid
+    pids=$(shell_pids)
+    if [[ -z "$pids" ]]; then
         echo -e "${YELLOW}[!] Ouroborus is not currently running.${RESET}"
         return 0
     fi
     echo -e "${CYAN}[*] Stopping $SHELL_NAME...${RESET}"
-    pkill -x qs 2>/dev/null || true
-    pkill -f "caelestia-download-monitor.py" 2>/dev/null || true
-    sleep 0.5
+    for pid in $pids; do
+        qs kill --pid "$pid" || return 1
+    done
     echo -e "${GREEN}[✓] Shell unloaded.${RESET}"
 }
 
 cmd_restart() {
     echo -e "${CYAN}[*] Reloading $SHELL_NAME...${RESET}"
-    cmd_stop
-    sleep 1
-    cmd_start -d
+    cmd_stop && cmd_start -d
 }
 
 cmd_status() {
     print_banner
     local pids
-    pids=$(pgrep -x qs 2>/dev/null || true)
+    pids=$(shell_pids)
     if [[ -n "$pids" ]]; then
         echo -e "${GREEN}● Shell Status:${RESET} Running (PID: $pids)"
-        echo -e "  Memory:        $(ps -o rss= -p "$pids" 2>/dev/null | awk '{print int($1/1024) " MB"}' || echo 'N/A')"
+        echo -e "  Memory:        $(ps -o rss= -p "${pids// /,}" 2>/dev/null | awk '{sum += $1} END {if (NR) printf "%.0f MB RSS", sum / 1024; else print "N/A"}')"
         echo -e "  Config:        $CONFIG_DIR"
         echo -e "  Tracking:      https://github.com/Pratyush283p/Ouroborus.git"
     else
@@ -138,19 +143,16 @@ cmd_status() {
 
     if command -v hyprctl >/dev/null 2>&1; then
         local mon
-        mon=$(hyprctl monitors -j 2>/dev/null | grep -o '"name": "[^"]*"' | head -n 1 || echo "")
-        echo -e "  Compositor:    Hyprland ($mon)"
+        mon=$(hyprctl monitors -j 2>/dev/null | grep -o '"name": "[^"]*"' | head -n 1 || true)
+        if [[ -n "$mon" ]]; then
+            echo -e "  Compositor:    Hyprland ($mon)"
+        fi
     fi
 }
 
 cmd_nexus() {
     local page="${1:-overview}"
-    if command -v caelestia >/dev/null 2>&1; then
-        caelestia shell nexus openPage "$page"
-    else
-        echo -e "${YELLOW}[!] Opening Nexus via quickshell IPC...${RESET}"
-        qs ipc "nexus.openPage('$page')" 2>/dev/null || true
-    fi
+    qs ipc call -c caelestia nexus openPage "$page"
 }
 
 cmd_wallpaper() {
@@ -170,11 +172,11 @@ cmd_update() {
     print_banner
     echo -e "${CYAN}[*] Checking for updates from GitHub (Pratyush283p/Ouroborus)...${RESET}"
     if [[ -f "$UPDATE_ENGINE" ]]; then
-        python3 "$UPDATE_ENGINE" check
+        python3 "$UPDATE_ENGINE" check || return $?
         echo ""
         read -r -p "Do you want to install available updates now? [y/N]: " confirm
         if [[ "$confirm" =~ ^[Yy]$ ]]; then
-            python3 "$UPDATE_ENGINE" install "shell" "stash"
+            python3 "$UPDATE_ENGINE" install "shell" "stash" || return $?
             echo -e "${GREEN}[✓] Restarting shell with fresh updates...${RESET}"
             cmd_restart
         fi
@@ -185,7 +187,7 @@ cmd_update() {
 
 cmd_logs() {
     if [[ "${1:-}" == "-f" ]]; then
-        qs log -c caelestia
+        qs log -c caelestia -f
     else
         qs log -c caelestia -t 40
     fi

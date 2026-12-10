@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
@@ -30,15 +31,12 @@ Item {
     readonly property var currentList: showLockThemes ? lockThemeList.item : appList.item // Can be either ListView or PathView, so can't type properly
     property string animState: showLockThemes ? "lockThemes" : "apps"
 
-    Connections {
-        target: root.search
-        function onTextChanged(): void {
-            if (root.search.text === `${GlobalConfig.launcher.actionPrefix}wallpaper `) {
-                root.search.text = "";
-                root.screenState.launcher = false;
-                Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
-            }
-        }
+    function openWallpaperPicker(): void {
+        if (search.text !== `${GlobalConfig.launcher.actionPrefix}wallpaper `)
+            return;
+        search.text = "";
+        screenState.launcher = false;
+        Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
     }
 
     anchors.horizontalCenter: parent.horizontalCenter
@@ -81,6 +79,15 @@ Item {
             }
         }
     ]
+
+    Connections {
+        function onTextChanged(): void {
+            if (root.search.text === `${GlobalConfig.launcher.actionPrefix}wallpaper `)
+                Qt.callLater(root.openWallpaperPicker);
+        }
+
+        target: root.search
+    }
 
     Behavior on animState {
         SequentialAnimation {

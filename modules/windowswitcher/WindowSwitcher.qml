@@ -22,6 +22,8 @@ Variants {
     property bool active: false
     property int currentIndex: 0
     readonly property list<var> windows: {
+        if (!root.active)
+            return [];
         const list = [...Hypr.toplevels.values];
         list.sort((a, b) => (a.workspace?.id ?? 0) - (b.workspace?.id ?? 0));
         return list;
@@ -29,10 +31,13 @@ Variants {
 
     function toggle(): void {
         if (!active) {
-            if (windows.length === 0)
-                return;
-            currentIndex = windows.length > 1 ? 1 : 0;
             active = true;
+            if (windows.length === 0) {
+                active = false;
+                return;
+            }
+            const focusedIndex = windows.findIndex(window => window.address === Hypr.activeToplevel?.address);
+            currentIndex = (focusedIndex + 1) % windows.length;
         } else {
             step(1);
         }
@@ -50,20 +55,18 @@ Variants {
         const target = windows[currentIndex];
         active = false;
         if (target?.address)
-            Hypr.dispatch(`focuswindow address:0x${target.address}`);
+            Hypr.focusWindow(target.address);
     }
 
-    model: Quickshell.screens
+    model: root.active && Hypr.focusedMonitor ? Quickshell.screens.filter(screen => screen.name === Hypr.focusedMonitor.name) : []
 
     delegate: StyledWindow {
         id: win
 
         required property ShellScreen modelData
-        readonly property bool isFocusedMonitor: Hypr.monitorFor(modelData)?.focused ?? false
 
         screen: modelData
         name: "window-switcher"
-        visible: root.active && isFocusedMonitor
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: visible ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
@@ -81,13 +84,13 @@ Variants {
             id: card
 
             anchors.centerIn: parent
-            width: Math.min(parent.width - 80, Math.max(420, col.implicitWidth + 36))
-            height: col.implicitHeight + 36
+            width: Math.min(parent.width - Tokens.padding.large * 2, 480)
+            height: col.implicitHeight + Tokens.padding.large * 2
             color: Colours.tPalette.m3surfaceContainer
             radius: Tokens.rounding.extraLarge
             border.width: 1
             border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.55)
-            focus: win.visible
+            focus: true
 
             Keys.onEscapePressed: root.active = false
             Keys.onReturnPressed: root.commit()
@@ -109,7 +112,7 @@ Variants {
                 id: col
 
                 anchors.fill: parent
-                anchors.margins: 18
+                anchors.margins: Tokens.padding.large
                 spacing: Tokens.spacing.small
 
                 RowLayout {
@@ -137,11 +140,12 @@ Variants {
 
                 ListView {
                     Layout.fillWidth: true
-                    implicitHeight: Math.min(420, root.windows.length * 52)
+                    implicitHeight: Math.max(0, Math.min(420, win.height - 140, root.windows.length * 52 - spacing))
                     clip: true
                     spacing: 4
                     model: root.windows
                     currentIndex: root.currentIndex
+                    highlightFollowsCurrentItem: true
 
                     delegate: StyledRect {
                         required property var modelData
@@ -214,8 +218,9 @@ Variants {
 
                                 StyledText {
                                     id: wsTxt
+
                                     anchors.centerIn: parent
-                                    text: `WS ${modelData.workspace?.id ?? "?"}`
+                                    text: modelData.workspace?.name || String(modelData.workspace?.id ?? "?")
                                     font: Tokens.font.label.small
                                     color: selected ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
                                 }

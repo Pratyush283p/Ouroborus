@@ -20,17 +20,17 @@ Variants {
     property bool enabled: false
     readonly property list<string> pinnedApps: ["firefox", "foot", "code", "spotify"]
 
-    model: Quickshell.screens
+    model: root.enabled ? Quickshell.screens : []
 
     delegate: StyledWindow {
         id: win
 
         required property ShellScreen modelData
+
         property bool revealHover: false
 
         screen: modelData
         name: "dock"
-        visible: root.enabled
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -38,9 +38,17 @@ Variants {
         anchors.left: true
         anchors.right: true
         implicitHeight: 74
+        mask: Region {
+            item: hoverTarget
+        }
 
         MouseArea {
-            anchors.fill: parent
+            id: hoverTarget
+
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            width: pill.width + Tokens.padding.medium * 2
+            height: win.revealHover ? win.height : Tokens.padding.medium
             hoverEnabled: true
             onEntered: win.revealHover = true
             onExited: win.revealHover = false
@@ -50,15 +58,17 @@ Variants {
 
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: win.revealHover ? 10 : -56
-                width: row.implicitWidth + 24
+                anchors.bottomMargin: win.revealHover ? Tokens.padding.medium : -height
+                width: row.implicitWidth + Tokens.padding.medium * 2
                 height: 54
-                radius: 27
+                radius: height / 2
                 color: Colours.tPalette.m3surfaceContainer
                 border.width: 1
                 border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
 
                 Behavior on anchors.bottomMargin {
+                    enabled: PowerSaving.animations
+
                     NumberAnimation {
                         duration: 220
                         easing.type: Easing.OutCubic
@@ -69,6 +79,7 @@ Variants {
                     z: -1
                     anchors.fill: parent
                     radius: parent.radius
+                    visible: PowerSaving.shadows
                     level: 3
                 }
 
@@ -76,7 +87,7 @@ Variants {
                     id: row
 
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: Tokens.spacing.small
 
                     Repeater {
                         model: root.pinnedApps
@@ -103,6 +114,8 @@ Variants {
                                 asynchronous: true
 
                                 Behavior on anchors.topMargin {
+                                    enabled: PowerSaving.animations
+
                                     NumberAnimation {
                                         duration: 140
                                     }
@@ -129,13 +142,14 @@ Variants {
 
                             MouseArea {
                                 id: hoverArea
+
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     const match = [...Hypr.toplevels.values].find(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(appItem.modelData.toLowerCase()));
                                     if (match?.address)
-                                        Hypr.dispatch(`focuswindow address:0x${match.address}`);
+                                        Hypr.focusWindow(match.address);
                                     else
                                         Quickshell.execDetached([appItem.modelData]);
                                 }

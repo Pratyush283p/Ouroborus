@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Apply a wallpaper using the crop and widget records shared with the picker."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile
+
+
+def read_object(path):
+    try:
+        value = json.loads(path.read_text())
+    except FileNotFoundError:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"Expected a JSON object in {path}")
+    return value
+
+
+def replace_config(path, contents):
+    with NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as temp:
+        temp_path = Path(temp.name)
+        try:
+            temp.write(contents)
+            temp.close()
+            temp_path.chmod(path.stat().st_mode & 0o777)
+            temp_path.replace(path)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+
+def apply(path, data_dir, config_path):
+    crops = read_object(data_dir / "wallpaper_crops.json")
+    original = next((key for key, crop in crops.items() if crop.get("croppedPath") == path), path)
+    cropped = crops.get(original, {}).get("croppedPath")
+    target = cropped if cropped and Path(cropped).is_file() else original
+
+    items = read_object(data_dir / "wallpaper_widgets.json").get(original, [])
+    if not isinstance(items, list):
+        raise ValueError(f"Invalid widgets for {original}")
+
+    previous_config = updated_config = None
+    if config_path.is_file():
+        previous_config = config_path.read_bytes()
+        config = json.loads(previous_config)
+        widgets = config.setdefault("widgets", {})
+        if widgets.get("items", []) != items:
+            widgets["items"] = items
+            updated_config = (json.dumps(config, indent=2) + "\n").encode()
+            replace_config(config_path, updated_config)
+
+    try:
+        subprocess.run(["skwd-helm", "apply", target], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        if updated_config is not None and config_path.read_bytes() == updated_config:
+            replace_config(config_path, previous_config)
+        raise
+
+
+if __name__ == "__main__":
+    try:
+        apply(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

@@ -44,18 +44,27 @@ Singleton {
 
     function enabledFor(event) {
         const cfg = root.getCfg();
-        if (!cfg || cfg.enabled === false)
-            return true; // Enabled by default for rich micro-interactions
-        return cfg[event] !== false;
+        return !cfg || (cfg.enabled !== false && cfg[event] !== false);
+    }
+
+    function playAtVolume(path, volume) {
+        if (!Number.isFinite(volume) || volume <= 0)
+            return;
+
+        const linear = Math.min(1, volume);
+        const pulse = Math.round(linear * 65536);
+        Quickshell.execDetached(["sh", "-c",
+            'if command -v pw-play >/dev/null 2>&1; then exec pw-play --volume "$1" "$3"; else exec paplay --volume "$2" "$3"; fi',
+            "sound-effects", String(linear), String(pulse), path]);
     }
 
     function playFile(filePath, volumeScale) {
-        const vScale = (typeof volumeScale === "number") ? volumeScale : 1.0;
         const cfg = root.getCfg();
-        const baseVol = (cfg && cfg.sfxVolume !== undefined) ? cfg.sfxVolume : 0.7;
-        const volume = baseVol * vScale;
-        const scaled = Math.round(Math.max(0, Math.min(1, volume)) * 65536);
-        Quickshell.execDetached(["sh", "-c", `if command -v pw-play >/dev/null 2>&1; then pw-play --volume ${volume} "${filePath}"; else paplay --volume ${scaled} "${filePath}"; fi`]);
+        if (cfg && cfg.enabled === false)
+            return;
+
+        const baseVol = cfg?.sfxVolume ?? 0.7;
+        root.playAtVolume(filePath, baseVol * (typeof volumeScale === "number" ? volumeScale : 1));
     }
 
     function play(event) {
@@ -71,8 +80,7 @@ Singleton {
         if (cfg) {
             baseVol = root.notificationEvents.includes(event) ? (cfg.notificationVolume !== undefined ? cfg.notificationVolume : 0.8) : (cfg.sfxVolume !== undefined ? cfg.sfxVolume : 0.7);
         }
-        const scaled = Math.round(Math.max(0, Math.min(1, baseVol)) * 65536);
-        Quickshell.execDetached(["sh", "-c", `if command -v pw-play >/dev/null 2>&1; then pw-play --volume ${baseVol} "${path}"; else paplay --volume ${scaled} "${path}"; fi`]);
+        root.playAtVolume(path, baseVol);
     }
 
     function playClick() { root.play("click"); }
@@ -89,7 +97,6 @@ Singleton {
 
         const cfg = root.getCfg();
         const volume = (cfg && cfg.notificationVolume !== undefined) ? cfg.notificationVolume : 0.7;
-        const scaled = Math.round(Math.max(0, Math.min(1, volume)) * 65536);
-        Quickshell.execDetached(["sh", "-c", `if command -v pw-play >/dev/null 2>&1; then pw-play --volume ${volume} "${path}"; else paplay --volume ${scaled} "${path}"; fi`]);
+        root.playAtVolume(path, volume);
     }
 }

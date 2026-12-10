@@ -200,7 +200,7 @@ Singleton {
             seqFile.setText(seq);
             Quickshell.execDetached([
                 "python3", "-c",
-                "import json, re, sys\nsp, lp, sj, pri, sv, bg, sf, fg, ter = sys.argv[1:10]\ntry:\n cur = json.load(open(sp))\n cur['colours'].update(json.loads(sj)['colours'])\n open(sp, 'w').write(json.dumps(cur))\nexcept Exception: pass\ntry:\n t = open(lp).read()\n for k, v in (('primary', pri), ('surfaceVariant', sv), ('background', bg), ('surface', sf), ('onSurface', fg), ('tertiary', ter)):\n  t = re.sub(rf'({k}\\s*=\\s*\")[0-9a-fA-F]+(\")', rf'\\g<1>{v}\\2', t)\n open(lp, 'w').write(t)\nexcept Exception: pass",
+                "import json, re, sys\nsp, lp, sj, pri, sv, bg, sf, fg, ter = sys.argv[1:10]\ntry:\n cur = json.load(open(sp))\n new = json.loads(sj)['colours']\n if cur.get('name') == 'dynamic' and any(cur['colours'].get(k) != v for k, v in new.items()):\n  cur['colours'].update(new)\n  open(sp, 'w').write(json.dumps(cur))\nexcept Exception: pass\ntry:\n t = open(lp).read()\n for k, v in (('primary', pri), ('surfaceVariant', sv), ('background', bg), ('surface', sf), ('onSurface', fg), ('tertiary', ter)):\n  t = re.sub(rf'({k}\\s*=\\s*\")[0-9a-fA-F]+(\")', rf'\\g<1>{v}\\2', t)\n open(lp, 'w').write(t)\nexcept Exception: pass",
                 `${Paths.state}/scheme.json`,
                 `${Paths.config}/hypr/scheme/current.lua`,
                 mappedJson,
@@ -268,7 +268,7 @@ Singleton {
 
     FileView {
         id: skwdColorsFile
-        path: `${Paths.home}/.cache/skwd-wall-v2/skwd-colors.json`
+        path: `${Quickshell.env("XDG_CACHE_HOME") || Paths.home + "/.cache"}/skwd-wall-v2/skwd-colors.json`
         watchChanges: true
         printErrors: false
         onFileChanged: reload()

@@ -9,6 +9,7 @@ Handles:
   4. Machine-readable IPC lines for Quickshell's ShellUpdater service.
 """
 
+import fcntl
 import os
 import sys
 import json
@@ -27,7 +28,7 @@ SHELL_RELEASE_REPO = "https://github.com/Pratyush283p/Ouroborus.git"  # Personal
 SHELL_RELEASE_BRANCH = "main"         # Branch to track for releases
 
 HOME = Path.home()
-SHELL_DIR = Path("/home/pratyush283p/.local/share/caelestia-shell")
+SHELL_DIR = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local" / "share") / "caelestia-shell"
 CACHE_BASE = HOME / ".cache" / "caelestia" / "remotes"
 RELEASE_REPO = CACHE_BASE / "release"
 STATE_DIR = HOME / ".local" / "state" / "caelestia"
@@ -141,6 +142,13 @@ def run_cmd(cmd, cwd=None, timeout=25):
         return 1, "", str(e)
 
 
+def checked_cmd(cmd, cwd=None, timeout=25):
+    code, out, error = run_cmd(cmd, cwd=cwd, timeout=timeout)
+    if code:
+        raise RuntimeError(error or f"{cmd[0]} exited with status {code}")
+    return out
+
+
 def init_caches():
     CACHE_BASE.mkdir(parents=True, exist_ok=True)
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -148,7 +156,7 @@ def init_caches():
 
     if SHELL_RELEASE_REPO:
         if not (RELEASE_REPO / ".git").is_dir():
-            run_cmd(["git", "clone", "--depth=20", SHELL_RELEASE_REPO, str(RELEASE_REPO)], timeout=60)
+            checked_cmd(["git", "clone", "--depth=20", SHELL_RELEASE_REPO, str(RELEASE_REPO)], timeout=60)
 
 
 def load_state():
@@ -200,11 +208,25 @@ def validate_qml_syntax(directory):
     return True, "OK"
 
 
+def copy_snapshot_file(source, destination):
+    # FICLONE makes a copy-on-write copy on filesystems such as Btrfs.
+    with open(source, "rb") as original, open(destination, "wb") as copy:
+        try:
+            fcntl.ioctl(copy, 0x40049409, original.fileno())
+        except OSError:
+            original.seek(0)
+            copy.seek(0)
+            copy.truncate()
+            shutil.copyfileobj(original, copy)
+    return shutil.copystat(source, destination)
+
+
 def create_snapshot():
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     dest = BACKUPS_DIR / ts
     print(f"STEP:Creating safety snapshot at {dest.name}...")
-    shutil.copytree(SHELL_DIR, dest, symlinks=True, ignore=shutil.ignore_patterns(".git", "build", "node_modules"))
+    shutil.copytree(SHELL_DIR, dest, symlinks=True, copy_function=copy_snapshot_file,
+                    ignore=shutil.ignore_patterns(".git", "build", "node_modules"))
     return dest
 
 
@@ -212,15 +234,15 @@ def rollback(snapshot):
     print("WARN:Restoring from backup snapshot...")
     for item in SHELL_DIR.iterdir():
         if item.name not in [".git", "build"]:
-            if item.is_dir():
+            if item.is_dir() and not item.is_symlink():
                 shutil.rmtree(item)
             else:
                 item.unlink()
     for item in snapshot.iterdir():
-        if item.is_dir():
-            shutil.copytree(item, SHELL_DIR / item.name, symlinks=True)
+        if item.is_dir() and not item.is_symlink():
+            shutil.copytree(item, SHELL_DIR / item.name, symlinks=True, copy_function=copy_snapshot_file)
         else:
-            shutil.copy2(item, SHELL_DIR / item.name)
+            shutil.copy2(item, SHELL_DIR / item.name, follow_symlinks=False)
     print("STEP:Rollback complete.")
 
 
@@ -233,10 +255,10 @@ def check_updates():
 
     # Fetch newest refs
     if target_repo == RELEASE_REPO:
-        run_cmd(["git", "fetch", "origin", target_branch], cwd=RELEASE_REPO, timeout=20)
+        checked_cmd(["git", "fetch", "origin", target_branch], cwd=RELEASE_REPO, timeout=20)
         source_dir = RELEASE_REPO
     else:
-        run_cmd(["git", "fetch", "origin", target_branch], cwd=SHELL_DIR, timeout=20)
+        checked_cmd(["git", "fetch", "origin", target_branch], cwd=SHELL_DIR, timeout=20)
         source_dir = SHELL_DIR
 
     # Local checkout info
@@ -297,46 +319,44 @@ def check_updates():
 
 
 def install_targets(targets, stash_mode="no"):
-    init_caches()
-    snapshot = create_snapshot()
-    state = load_state()
-
+    snapshot = None
     try:
+        init_caches()
+        state = load_state()
         print(f"STEP:Preparing update for {SHELL_RELEASE_NAME}...")
 
         # Handle uncommitted changes if needed
         stashed = False
-        _, p_status, _ = run_cmd(["git", "status", "--porcelain"], cwd=SHELL_DIR)
-        if p_status.strip():
+        p_status = checked_cmd(["git", "status", "--porcelain"], cwd=SHELL_DIR)
+        if p_status and stash_mode == "no":
+            raise RuntimeError("Uncommitted changes present. Choose stash to proceed.")
+
+        snapshot = create_snapshot()
+        if p_status:
             if stash_mode == "stash" or stash_mode == "overwrite":
                 print("STEP:Stashing local customizations...")
-                run_cmd(["git", "stash", "push", "-u", "-m", "pre-update-backup"], cwd=SHELL_DIR)
+                checked_cmd(["git", "stash", "push", "-u", "-m", "pre-update-backup"], cwd=SHELL_DIR)
                 stashed = True
-            elif stash_mode == "no":
-                print("ERROR:Uncommitted changes present. Choose stash to proceed.")
-                sys.exit(1)
 
         source_dir = RELEASE_REPO if (SHELL_RELEASE_REPO and (RELEASE_REPO / ".git").is_dir()) else SHELL_DIR
         target_branch = SHELL_RELEASE_BRANCH
         print(f"STEP:Pulling latest changes from {target_branch}...")
 
         if source_dir == RELEASE_REPO:
-            run_cmd(["git", "pull", "--ff-only", "origin", target_branch], cwd=RELEASE_REPO)
-            # Apply non-protected files
-            for root, _, files in os.walk(RELEASE_REPO):
-                for f in files:
-                    if f.startswith(".git"):
-                        continue
-                    src = Path(root) / f
-                    rel = src.relative_to(RELEASE_REPO)
-                    if is_protected(rel):
-                        continue
-                    dest = SHELL_DIR / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, dest)
+            checked_cmd(["git", "pull", "--ff-only", "origin", target_branch], cwd=RELEASE_REPO)
+            tracked = checked_cmd(["git", "ls-files", "-z"], cwd=RELEASE_REPO)
+            for name in tracked.split("\0"):
+                if not name or is_protected(name):
+                    continue
+                src = RELEASE_REPO / name
+                dest = SHELL_DIR / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if src.is_symlink() or dest.is_symlink():
+                    dest.unlink(missing_ok=True)
+                shutil.copy2(src, dest, follow_symlinks=False)
         else:
             # SHELL_DIR directly
-            run_cmd(["git", "fetch", "origin", target_branch], cwd=SHELL_DIR)
+            checked_cmd(["git", "fetch", "origin", target_branch], cwd=SHELL_DIR)
             # Get list of changed files between HEAD and origin/$branch
             ref = f"origin/{target_branch}"
             _, diff_files, _ = run_cmd(["git", "diff", "--name-only", f"HEAD..{ref}"], cwd=SHELL_DIR)
@@ -373,9 +393,10 @@ def install_targets(targets, stash_mode="no"):
         print("STEP:Update applied cleanly.")
         print("DONE")
 
-    except Exception as e:
-        print(f"ERROR:Update encountered unexpected exception: {e}")
-        rollback(snapshot)
+    except (OSError, RuntimeError, ValueError) as e:
+        print(f"ERROR:Update failed: {e}")
+        if snapshot is not None:
+            rollback(snapshot)
         sys.exit(1)
 
 
@@ -386,7 +407,11 @@ def main():
 
     cmd = sys.argv[1]
     if cmd == "check":
-        check_updates()
+        try:
+            check_updates()
+        except (OSError, RuntimeError) as error:
+            print(f"ERROR:Update check failed: {error}")
+            sys.exit(1)
     elif cmd == "install":
         targets = sys.argv[2] if len(sys.argv) > 2 else "shell"
         stash_mode = sys.argv[3] if len(sys.argv) > 3 else "no"
