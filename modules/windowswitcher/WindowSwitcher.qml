@@ -148,6 +148,8 @@ Variants {
                     highlightFollowsCurrentItem: true
 
                     delegate: StyledRect {
+                        id: windowRow
+
                         required property var modelData
                         required property int index
 
@@ -160,10 +162,12 @@ Variants {
                         height: 48
                         radius: Tokens.rounding.large
                         color: selected ? Colours.palette.m3secondaryContainer : "transparent"
+                        border.width: selected ? 1 : 0
+                        border.color: Colours.palette.m3outlineVariant
 
                         StateLayer {
                             onClicked: {
-                                root.currentIndex = index;
+                                root.currentIndex = windowRow.index;
                                 root.commit();
                             }
                         }
@@ -177,16 +181,16 @@ Variants {
                             Image {
                                 Layout.preferredWidth: 26
                                 Layout.preferredHeight: 26
-                                source: iconSource
+                                source: windowRow.iconSource
                                 visible: source !== ""
                                 asynchronous: true
                             }
 
                             MaterialIcon {
-                                visible: iconSource === ""
+                                visible: windowRow.iconSource === ""
                                 text: "web_asset"
                                 fontStyle: Tokens.font.icon.medium
-                                color: selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                color: windowRow.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
                             }
 
                             ColumnLayout {
@@ -195,34 +199,40 @@ Variants {
 
                                 StyledText {
                                     Layout.fillWidth: true
-                                    text: ipc?.title || ipc?.class || Tr.tr("Window")
-                                    font: Tokens.font.body.small
-                                    color: selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                                    text: windowRow.ipc?.title || windowRow.ipc?.class || Tr.tr("Window")
+                                    font: Tokens.font.body.medium
+                                    color: windowRow.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                                     elide: Text.ElideRight
                                 }
 
                                 StyledText {
                                     Layout.fillWidth: true
-                                    text: ipc?.class ?? ""
+                                    text: windowRow.ipc?.class ?? ""
                                     font: Tokens.font.label.small
-                                    color: selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                    color: windowRow.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
                                     elide: Text.ElideRight
                                 }
                             }
 
                             StyledRect {
-                                implicitWidth: wsTxt.implicitWidth + 14
+                                implicitWidth: Math.min(wsTxt.implicitWidth + 14, 112)
                                 implicitHeight: 22
                                 radius: 11
-                                color: selected ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh
+                                color: windowRow.selected ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh
 
                                 StyledText {
                                     id: wsTxt
 
-                                    anchors.centerIn: parent
-                                    text: modelData.workspace?.name || String(modelData.workspace?.id ?? "?")
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 7
+                                    anchors.rightMargin: 7
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    text: windowRow.modelData.workspace?.name || String(windowRow.modelData.workspace?.id ?? "?")
                                     font: Tokens.font.label.small
-                                    color: selected ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+                                    color: windowRow.selected ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
                                 }
                             }
                         }

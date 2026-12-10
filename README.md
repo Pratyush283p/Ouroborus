@@ -65,7 +65,7 @@ ouroborus start
 | `ouroborus stop` | Gracefully stop the running shell |
 | `ouroborus restart` | Reload shell QML components and clear transient caches |
 | `ouroborus status` | Show PID, memory usage, uptime, and active outputs |
-| `ouroborus nexus [page]` | Open Nexus directly (`updates`, `wallandstyle`, etc.) |
+| `ouroborus nexus [page]` | Open Nexus directly (`updates`, `wallpaper`, etc.) |
 | `ouroborus wallpaper [file]` | Apply a static or live wallpaper |
 | `ouroborus update` | Check and apply shell updates |
 | `ouroborus doctor` | Audit system dependencies and QML integrity |
@@ -82,6 +82,14 @@ ouroborus start
 | `SUPER + N` | Nexus Control Center |
 | `SUPER + V` | Clipboard Manager |
 | `SUPER + Shift + S` | Area Screenshot |
+
+To open the window switcher with **Super+Alt+Tab**, add this to your Hyprland Lua keybindings:
+
+```lua
+hl.bind("SUPER + ALT + TAB", hl.dsp.global("caelestia:windowSwitcher"))
+```
+
+Press **Enter** to focus the selected window or **Esc** to dismiss the switcher.
 
 ---
 

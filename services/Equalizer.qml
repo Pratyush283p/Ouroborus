@@ -200,6 +200,9 @@ Singleton {
     // what leaves the output pointing at a sink that is not an output at all). It also only runs
     // when that switch changes, never on a timer, so a device picked in the settings stays picked.
     function syncRouting(adoptCurrent: bool): void {
+        if (!Pipewire.ready)
+            return;
+
         if (root.enabled) {
             // The chain can only take the default once it is loaded, and until then there is
             // nothing to route through
@@ -232,7 +235,8 @@ Singleton {
                 }
             }
 
-            Pipewire.preferredDefaultAudioSink = root.node;
+            if (current !== root.node)
+                Pipewire.preferredDefaultAudioSink = root.node;
             root.routeOutput();
             return;
         }

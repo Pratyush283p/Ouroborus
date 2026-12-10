@@ -94,7 +94,7 @@ StyledListView {
     // The AI answer is one tall wrapping row, so its real content height is
     // used there; every other delegate is a fixed-height row, still capped by
     // maxShown. ContentList clamps the whole thing to maxHeight either way.
-    implicitHeight: state === "ai" ? contentHeight : (Tokens.sizes.launcher.itemHeight + spacing) * Math.min(Config.launcher.maxShown, count) - spacing
+    implicitHeight: state === "ai" ? contentHeight : Math.max(0, (Tokens.sizes.launcher.itemHeight + spacing) * Math.min(Config.launcher.maxShown, count) - spacing)
 
     preferredHighlightBegin: 0
     preferredHighlightEnd: height

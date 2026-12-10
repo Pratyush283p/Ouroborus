@@ -10,6 +10,7 @@ import qs.components.containers
 import qs.components.controls
 import qs.services
 import qs.utils
+import qs.modules.launcher.services
 
 // The AI chat: the sidebar's fifth tab, shown when Config.sidebar.aiChat is on (see
 // modules/notifpopout/Content.qml). Conversations and their history are kept by the

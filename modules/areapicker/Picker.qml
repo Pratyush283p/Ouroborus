@@ -2,22 +2,26 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Caelestia
+import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.components.effects
 import qs.services
 
-MouseArea {
+Item {
     id: root
 
     required property LazyLoader loader
     required property ShellScreen screen
 
     property bool onClient
-    property string captureMode: "window" // "window" | "region" | "fullscreen"
+    property string captureMode: "region" // "window" | "region" | "fullscreen"
     property string clientTitle: ""
+    property bool capturing: false
+    property rect captureRect
+    readonly property bool showControls: !capturing && (!loader.freeze || (screencopy.item as ScreencopyView)?.hasContent === true)
 
     property real realBorderWidth: onClient ? (Hypr.options["general:border_size"] ?? 1) : 2
     property real realRounding: onClient ? (Hypr.options["decoration:rounding"] ?? 0) : 0
@@ -56,6 +60,13 @@ MouseArea {
     }
 
     function checkClientRects(x: real, y: real): void {
+        if (captureMode !== "window" || capturing)
+            return;
+
+        onClient = false;
+        clientTitle = "";
+        sx = ex = x;
+        sy = ey = y;
         for (const client of clients) {
             if (!client)
                 continue;
@@ -85,7 +96,7 @@ MouseArea {
     function save(): void {
         SoundEffects.playCapture();
         const tmpfile = Qt.resolvedUrl(`/tmp/caelestia-picker-${Quickshell.processId}-${Date.now()}.png`);
-        CUtils.saveItem(screencopy, tmpfile, Qt.rect(Math.ceil(rsx), Math.ceil(rsy), Math.floor(sw), Math.floor(sh)), path => {
+        CUtils.saveItem(screencopy, tmpfile, captureRect, path => {
             // NOTE(fork): the capture always goes to the clipboard, and the preview
             // (which outlives this window) offers the editor and clears the temporary
             // file once it is no longer needed.
@@ -95,100 +106,98 @@ MouseArea {
         });
     }
 
-    onClientsChanged: checkClientRects(mouseX, mouseY)
+    function captureSelection(): void {
+        const left = Math.max(0, Math.floor(Math.min(sx, ex)));
+        const top = Math.max(0, Math.floor(Math.min(sy, ey)));
+        const right = Math.min(screen.width, Math.ceil(Math.max(sx, ex)));
+        const bottom = Math.min(screen.height, Math.ceil(Math.max(sy, ey)));
+        if (right - left < 4 || bottom - top < 4)
+            return;
+
+        captureRect = Qt.rect(left, top, right - left, bottom - top);
+        capturing = true;
+        if (loader.freeze)
+            save();
+        else
+            captureDelay.start();
+    }
 
     anchors.fill: parent
     opacity: 0
-    hoverEnabled: true
-    cursorShape: root.captureMode === "region" ? Qt.CrossCursor : (root.captureMode === "window" ? Qt.PointingHandCursor : Qt.ArrowCursor)
+    focus: true
+
+    Keys.onEscapePressed: {
+        captureDelay.stop();
+        closeAnim.start();
+    }
+
+    onClientsChanged: {
+        if (!selection.pressed)
+            checkClientRects(selection.mouseX, selection.mouseY);
+    }
 
     Component.onCompleted: {
         Hypr.extras.refreshOptions();
-
-        // Break binding if frozen
         if (loader.freeze)
             clients = clients;
-
         opacity = 1;
-
-        const ipc = clients[0]?.lastIpcObject;
-        if (ipc?.at && ipc?.size) {
-            const cx = ipc.at[0] - screen.x;
-            const cy = ipc.at[1] - screen.y;
-            onClient = true;
-            sx = cx;
-            sy = cy;
-            ex = cx + ipc.size[0];
-            ey = cy + ipc.size[1];
-        } else {
-            sx = screen.width / 2 - 100;
-            sy = screen.height / 2 - 100;
-            ex = screen.width / 2 + 100;
-            ey = screen.height / 2 + 100;
-        }
     }
 
-    onPressed: event => {
-        ssx = event.x;
-        ssy = event.y;
-        if (captureMode === "region") {
-            onClient = false;
-            sx = ssx;
-            sy = ssy;
-            ex = ssx;
-            ey = ssy;
-        }
-    }
+    MouseArea {
+        id: selection
 
-    onReleased: {
-        if (closeAnim.running)
-            return;
+        anchors.fill: parent
+        z: 1
+        enabled: root.showControls && !root.loader.closing
+        hoverEnabled: true
+        cursorShape: root.captureMode === "region" ? Qt.CrossCursor : (root.captureMode === "window" ? Qt.PointingHandCursor : Qt.ArrowCursor)
 
-        if (captureMode === "fullscreen") {
-            sx = 0;
-            sy = 0;
-            ex = screen.width;
-            ey = screen.height;
-        } else if (captureMode === "region" && (sw < 4 || sh < 4)) {
-            sx = 0;
-            sy = 0;
-            ex = 0;
-            ey = 0;
-            return;
-        }
-
-        if (root.loader.freeze) {
-            save();
-        } else {
-            overlay.visible = border.visible = false;
-            modeBar.visible = false;
-            screencopy.visible = false;
-            screencopy.active = true;
-        }
-    }
-
-    onPositionChanged: event => {
-        const x = event.x;
-        const y = event.y;
-
-        if (pressed) {
-            const dragDist = Math.hypot(x - ssx, y - ssy);
-            if (captureMode === "region" || (captureMode === "window" && dragDist > 12)) {
-                onClient = false;
-                sx = ssx;
-                sy = ssy;
-                ex = x;
-                ey = y;
+        onPressed: event => {
+            root.ssx = event.x;
+            root.ssy = event.y;
+            if (root.captureMode === "region") {
+                root.onClient = false;
+                root.sx = root.ex = event.x;
+                root.sy = root.ey = event.y;
+            } else if (root.captureMode === "window") {
+                root.checkClientRects(event.x, event.y);
             }
-        } else {
-            if (captureMode === "window") {
-                checkClientRects(x, y);
+        }
+
+        onReleased: event => {
+            if (root.captureMode === "fullscreen") {
+                root.sx = root.sy = 0;
+                root.ex = root.screen.width;
+                root.ey = root.screen.height;
+            } else if (root.captureMode === "region" || Math.hypot(event.x - root.ssx, event.y - root.ssy) > 12) {
+                root.sx = root.ssx;
+                root.sy = root.ssy;
+                root.ex = event.x;
+                root.ey = event.y;
+            }
+            root.captureSelection();
+        }
+
+        onPositionChanged: event => {
+            if (pressed && (root.captureMode === "region" || (root.captureMode === "window" && Math.hypot(event.x - root.ssx, event.y - root.ssy) > 12))) {
+                root.onClient = false;
+                root.sx = root.ssx;
+                root.sy = root.ssy;
+                root.ex = event.x;
+                root.ey = event.y;
+            } else if (!pressed) {
+                root.checkClientRects(event.x, event.y);
             }
         }
     }
 
-    focus: true
-    Keys.onEscapePressed: closeAnim.start()
+    Timer {
+        id: captureDelay
+
+        // Allow the compositor to present the surface with its controls hidden before sampling it.
+        interval: 100
+        onTriggered: screencopy.active = true
+    }
 
     SequentialAnimation {
         id: closeAnim
@@ -228,17 +237,6 @@ MouseArea {
         }
     }
 
-    Process {
-        running: true
-        command: ["hyprctl", "cursorpos", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const pos = JSON.parse(text);
-                root.checkClientRects(pos.x - root.screen.x, pos.y - root.screen.y);
-            }
-        }
-    }
-
     Loader {
         id: screencopy
 
@@ -246,15 +244,14 @@ MouseArea {
         anchors.fill: parent
 
         active: root.loader.freeze
+        visible: root.loader.freeze
 
         sourceComponent: ScreencopyView {
             captureSource: root.screen
 
             onHasContentChanged: {
-                if (hasContent && !root.loader.freeze) {
-                    overlay.visible = border.visible = true;
+                if (hasContent && !root.loader.freeze)
                     root.save();
-                }
             }
         }
     }
@@ -262,6 +259,7 @@ MouseArea {
     StyledRect {
         id: overlay
 
+        visible: root.showControls
         anchors.fill: parent
         color: Colours.palette.m3secondaryContainer
         opacity: 0.3
@@ -294,7 +292,7 @@ MouseArea {
     Rectangle {
         id: border
 
-        visible: root.sw > 0 && root.sh > 0
+        visible: root.showControls && root.sw > 0 && root.sh > 0
         color: "transparent"
         radius: root.realRounding > 0 ? root.realRounding + root.realBorderWidth : 0
         border.width: root.realBorderWidth
@@ -313,7 +311,8 @@ MouseArea {
     // Window title indicator tag when snapping
     StyledRect {
         id: windowTag
-        visible: root.onClient && root.captureMode === "window" && !root.pressed && root.clientTitle !== ""
+
+        visible: root.showControls && root.onClient && root.captureMode === "window" && !selection.pressed && root.clientTitle !== ""
         x: Math.max(16, Math.min(root.screen.width - implicitWidth - 16, selectionRect.x + 8))
         y: Math.max(16, selectionRect.y - implicitHeight - 8 < 16 ? selectionRect.y + 12 : selectionRect.y - implicitHeight - 8)
         radius: Tokens.rounding.medium
@@ -325,6 +324,7 @@ MouseArea {
 
         Row {
             id: tagRow
+
             anchors.centerIn: parent
             spacing: 6
 
@@ -349,141 +349,45 @@ MouseArea {
     // Top Mode Switcher Toolbar: Window Snap | Area Drag | Fullscreen
     StyledRect {
         id: modeBar
+
+        visible: root.showControls
         anchors.top: parent.top
         anchors.topMargin: 36
         anchors.horizontalCenter: parent.horizontalCenter
         radius: Tokens.rounding.full
-        color: Qt.alpha(Colours.palette.m3surfaceContainerLowest, 0.92)
+        color: Colours.tPalette.m3surfaceContainer
         border.width: 1
         border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
         implicitWidth: modeRow.implicitWidth + 16
         implicitHeight: 44
         z: 9999
 
+        MouseArea {
+            anchors.fill: parent
+        }
+
         Row {
             id: modeRow
+
             anchors.centerIn: parent
             spacing: 6
 
-            Rectangle {
-                width: windowBtn.implicitWidth + 16
-                height: 32
-                radius: Tokens.rounding.full
-                color: root.captureMode === "window" ? Colours.palette.m3primary : "transparent"
-                anchors.verticalCenter: parent.verticalCenter
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        SoundEffects.playClick();
-                        root.captureMode = "window";
-                        root.checkClientRects(root.mouseX, root.mouseY);
-                    }
-                }
-
-                Row {
-                    id: windowBtn
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "crop_square"
-                        fontStyle: Tokens.font.icon.small
-                        color: root.captureMode === "window" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Tr.tr("Window Snap")
-                        font: Tokens.font.label.medium
-                        color: root.captureMode === "window" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-                }
+            ModeButton {
+                mode: "window"
+                glyph: "crop_square"
+                label: Tr.tr("Window Snap")
             }
 
-            Rectangle {
-                width: areaBtn.implicitWidth + 16
-                height: 32
-                radius: Tokens.rounding.full
-                color: root.captureMode === "region" ? Colours.palette.m3primary : "transparent"
-                anchors.verticalCenter: parent.verticalCenter
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        SoundEffects.playClick();
-                        root.captureMode = "region";
-                        root.onClient = false;
-                        root.sx = 0;
-                        root.sy = 0;
-                        root.ex = 0;
-                        root.ey = 0;
-                    }
-                }
-
-                Row {
-                    id: areaBtn
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "crop"
-                        fontStyle: Tokens.font.icon.small
-                        color: root.captureMode === "region" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Tr.tr("Area Selection")
-                        font: Tokens.font.label.medium
-                        color: root.captureMode === "region" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-                }
+            ModeButton {
+                mode: "region"
+                glyph: "crop"
+                label: Tr.tr("Area Selection")
             }
 
-            Rectangle {
-                width: fullBtn.implicitWidth + 16
-                height: 32
-                radius: Tokens.rounding.full
-                color: root.captureMode === "fullscreen" ? Colours.palette.m3primary : "transparent"
-                anchors.verticalCenter: parent.verticalCenter
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        SoundEffects.playClick();
-                        root.captureMode = "fullscreen";
-                        root.sx = 0;
-                        root.sy = 0;
-                        root.ex = root.screen.width;
-                        root.ey = root.screen.height;
-                    }
-                }
-
-                Row {
-                    id: fullBtn
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    MaterialIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "fullscreen"
-                        fontStyle: Tokens.font.icon.small
-                        color: root.captureMode === "fullscreen" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Tr.tr("Fullscreen")
-                        font: Tokens.font.label.medium
-                        color: root.captureMode === "fullscreen" ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                    }
-                }
+            ModeButton {
+                mode: "fullscreen"
+                glyph: "fullscreen"
+                label: Tr.tr("Fullscreen")
             }
         }
     }
@@ -495,26 +399,80 @@ MouseArea {
     }
 
     Behavior on rsx {
-        enabled: !root.pressed
+        enabled: !selection.pressed
 
         Anim {}
     }
 
     Behavior on rsy {
-        enabled: !root.pressed
+        enabled: !selection.pressed
 
         Anim {}
     }
 
     Behavior on sw {
-        enabled: !root.pressed
+        enabled: !selection.pressed
 
         Anim {}
     }
 
     Behavior on sh {
-        enabled: !root.pressed
+        enabled: !selection.pressed
 
         Anim {}
+    }
+
+    component ModeButton: Rectangle {
+        id: button
+
+        required property string mode
+        required property string glyph
+        required property string label
+
+        readonly property bool selected: root.captureMode === mode
+        readonly property color foreground: selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+
+        width: labelRow.implicitWidth + 16
+        height: 32
+        radius: Tokens.rounding.full
+        color: selected ? Colours.palette.m3secondaryContainer : pointer.containsMouse ? Colours.palette.m3surfaceContainerHighest : "transparent"
+        anchors.verticalCenter: parent.verticalCenter
+
+        MouseArea {
+            id: pointer
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                SoundEffects.playClick();
+                root.captureMode = button.mode;
+                root.onClient = false;
+                root.sx = root.sy = 0;
+                root.ex = button.mode === "fullscreen" ? root.screen.width : 0;
+                root.ey = button.mode === "fullscreen" ? root.screen.height : 0;
+            }
+        }
+
+        Row {
+            id: labelRow
+
+            anchors.centerIn: parent
+            spacing: 6
+
+            MaterialIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.glyph
+                fontStyle: Tokens.font.icon.small
+                color: button.foreground
+            }
+
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.label
+                font: Tokens.font.label.medium
+                color: button.foreground
+            }
+        }
     }
 }
