@@ -104,6 +104,8 @@ Singleton {
         const strip = c => String(c || "").replace(/^#/, "");
         if (!skwd.primary || !skwd.surface)
             return;
+        const surf = strip(skwd.surface);
+        const sc = strip(skwd.surfaceContainer);
         const mapped = {
             name: "dynamic",
             flavour: "default",
@@ -112,8 +114,8 @@ Singleton {
             colours: {
                 background: strip(skwd.background || skwd.surface),
                 onBackground: strip(skwd.surfaceText),
-                surface: strip(skwd.surface),
-                surfaceContainer: strip(skwd.surfaceContainer),
+                surface: surf,
+                surfaceContainer: sc,
                 surfaceContainerHigh: strip(skwd.surfaceVariant),
                 surfaceVariant: strip(skwd.surfaceVariant),
                 onSurface: strip(skwd.surfaceText),
@@ -130,10 +132,13 @@ Singleton {
                 tertiary: strip(skwd.tertiary || skwd.primary)
             }
         };
-        load(JSON.stringify(mapped), false);
+        const mappedJson = JSON.stringify(mapped);
+        load(mappedJson, false);
         const pri = strip(skwd.primary);
-        const surfVar = strip(skwd.surfaceVariant || skwd.outline);
-        const bg = strip(skwd.background || skwd.surface);
+        const ter = strip(skwd.tertiary || skwd.primary);
+        const out = strip(skwd.outline || "9e8e8c");
+        const surfVar = strip(skwd.surfaceVariant || out);
+        const bg = strip(skwd.background || surf);
         const fg = strip(skwd.surfaceText || "e8e0e2");
         if (pri) {
             if (Hypr.usingLua) {
@@ -146,14 +151,23 @@ Singleton {
                     `keyword general:col.inactive_border 0x66${surfVar}`
                 ]);
             }
-            const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07\x1b]4;4;#${pri}\x07\x1b]4;12;#${pri}\x07`;
+            const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07`
+                + `\x1b]4;0;#${bg}\x07\x1b]4;1;#${pri}\x07\x1b]4;2;#${ter}\x07\x1b]4;3;#${ter}\x07`
+                + `\x1b]4;4;#${pri}\x07\x1b]4;5;#${pri}\x07\x1b]4;6;#${ter}\x07\x1b]4;7;#${fg}\x07`
+                + `\x1b]4;8;#${out}\x07\x1b]4;12;#${pri}\x07\x1b]4;15;#${fg}\x07`;
             seqFile.setText(seq);
             Quickshell.execDetached([
                 "python3", "-c",
-                "import re, sys; p, pri, sv = sys.argv[1:4]\ntry:\n t = open(p).read()\n t = re.sub(r'(primary\\s*=\\s*\")[0-9a-fA-F]+(\")', r'\\g<1>'+pri+r'\\2', t)\n t = re.sub(r'(surfaceVariant\\s*=\\s*\")[0-9a-fA-F]+(\")', r'\\g<1>'+sv+r'\\2', t)\n open(p, 'w').write(t)\nexcept Exception: pass",
+                "import json, re, sys\nsp, lp, sj, pri, sv, bg, sf, fg, ter = sys.argv[1:10]\ntry:\n cur = json.load(open(sp))\n cur['colours'].update(json.loads(sj)['colours'])\n open(sp, 'w').write(json.dumps(cur))\nexcept Exception: pass\ntry:\n t = open(lp).read()\n for k, v in (('primary', pri), ('surfaceVariant', sv), ('background', bg), ('surface', sf), ('onSurface', fg), ('tertiary', ter)):\n  t = re.sub(rf'({k}\\s*=\\s*\")[0-9a-fA-F]+(\")', rf'\\g<1>{v}\\2', t)\n open(lp, 'w').write(t)\nexcept Exception: pass",
+                `${Paths.state}/scheme.json`,
                 `${Paths.config}/hypr/scheme/current.lua`,
+                mappedJson,
                 pri,
-                surfVar
+                surfVar,
+                bg,
+                surf,
+                fg,
+                ter
             ]);
         }
     }
