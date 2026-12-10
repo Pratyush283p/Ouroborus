@@ -16,6 +16,7 @@ ListView {
     property bool first
     // Whether a row has a delete button. Off for a list of things that are all always there, which are only shown or hidden
     property bool removable: true
+    property bool showSwitch: true
     // Sizes a row can be set to, as { value, label } in the order a press on the row's size button steps through. Empty
     // gives no size button
     property var sizeOptions: []
@@ -322,7 +323,8 @@ ListView {
                 StyledSwitch {
                     id: enabledSwitch
 
-                    checked: root.toggledFor(item.modelData)
+                    visible: root.showSwitch
+                    checked: root.showSwitch ? root.toggledFor(item.modelData) : true
                     font: Tokens.font.icon.medium
                     onToggled: root.itemToggled(item.DelegateModel.itemsIndex, checked)
                 }

@@ -74,76 +74,18 @@ PageBase {
             }
         }
 
-        Repeater {
-            model: DockState.pinnedApps
-
-            ConnectedRect {
-                id: pinnedRow
-
-                required property string modelData
-                required property int index
-
-                readonly property var entry: DesktopEntries.heuristicLookup(pinnedRow.modelData)
-                readonly property string iconName: entry?.icon ?? pinnedRow.modelData
-                readonly property string iconSource: Quickshell.hasThemeIcon(iconName) ? Quickshell.iconPath(iconName) : ""
-
-                first: index === 0
-                last: index === DockState.pinnedApps.length - 1
-                Layout.fillWidth: true
-                implicitHeight: rowLayout.implicitHeight + Tokens.padding.medium * 2
-
-                RowLayout {
-                    id: rowLayout
-
-                    anchors.fill: parent
-                    anchors.margins: Tokens.padding.medium
-                    anchors.leftMargin: Tokens.padding.largeIncreased
-                    anchors.rightMargin: Tokens.padding.medium
-                    spacing: Tokens.spacing.medium
-
-                    Image {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
-                        source: pinnedRow.iconSource
-                        visible: source !== ""
-                        asynchronous: true
-                    }
-
-                    MaterialIcon {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
-                        visible: pinnedRow.iconSource === ""
-                        text: "apps"
-                        color: Colours.palette.m3onSurfaceVariant
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: pinnedRow.entry?.name ?? pinnedRow.modelData
-                            font: Tokens.font.body.small
-                            elide: Text.ElideRight
-                        }
-
-                        StyledText {
-                            Layout.fillWidth: true
-                            text: pinnedRow.modelData
-                            color: Colours.palette.m3outline
-                            font: Tokens.font.label.small
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    IconButton {
-                        icon: "delete"
-                        type: IconButton.Text
-                        onClicked: DockState.removeApp(pinnedRow.modelData)
-                    }
-                }
+        ListEditor {
+            function labelFor(item: var): string {
+                const entry = DesktopEntries.heuristicLookup(item);
+                return entry?.name ?? item;
             }
+
+            visible: DockState.pinnedApps.length > 0
+            first: true
+            showSwitch: false
+            values: DockState.pinnedApps
+            onItemMoved: (from, to) => DockState.moveApp(from, to)
+            onItemRemoved: index => DockState.removeApp(DockState.pinnedApps[index])
         }
 
         SectionHeader {

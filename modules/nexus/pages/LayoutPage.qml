@@ -25,6 +25,12 @@ PageBase {
             kind: "bar"
         },
         {
+            id: "dock",
+            label: Tr.tr("App dock"),
+            icon: "apps",
+            kind: "panel"
+        },
+        {
             id: "launcher",
             label: Tr.tr("Launcher"),
             icon: "apps",
@@ -88,6 +94,7 @@ PageBase {
 
     readonly property var defaults: ({
             bar: "left",
+            dock: "bottom",
             launcher: "bottom-center",
             dashboard: "top-center",
             notch: "top-center",
@@ -136,6 +143,7 @@ PageBase {
     function slotsFor(id: string): var {
         switch (id) {
         case "bar":
+        case "dock":
             return ["left", "right", "top", "bottom"];
         case "launcher":
         case "dashboard":
@@ -158,6 +166,8 @@ PageBase {
         switch (id) {
         case "bar":
             return ["left", "right", "top", "bottom"][Config.bar.position] ?? "left";
+        case "dock":
+            return DockState.position;
         case "launcher":
             return `${edges[Config.launcher.edge] ?? "bottom"}-${aligns[Config.launcher.align] ?? "center"}`;
         case "dashboard":
@@ -190,6 +200,9 @@ PageBase {
         switch (id) {
         case "bar":
             GlobalConfig.bar.position = ["left", "right", "top", "bottom"].indexOf(slot);
+            break;
+        case "dock":
+            DockState.setPosition(slot);
             break;
         case "launcher":
             GlobalConfig.launcher.edge = edges.indexOf(parts[0]);
@@ -279,6 +292,24 @@ PageBase {
                 return Qt.rect(0, h - t, w, t);
             }
             return Qt.rect(0, 0, t, h);
+        }
+
+        if (id === "dock") {
+            const r = inner;
+            const m = 6;
+            const dThick = Math.max(12, Math.round(t * 0.85));
+            const hSpan = Math.min(r.w - m * 2, w * 0.34);
+            const vSpan = Math.min(r.h - m * 2, h * 0.42);
+            switch (slot) {
+            case "top":
+                return Qt.rect(r.x + (r.w - hSpan) / 2, r.y + m, hSpan, dThick);
+            case "left":
+                return Qt.rect(r.x + m, r.y + (r.h - vSpan) / 2, dThick, vSpan);
+            case "right":
+                return Qt.rect(r.x + r.w - m - dThick, r.y + (r.h - vSpan) / 2, dThick, vSpan);
+            default:
+                return Qt.rect(r.x + (r.w - hSpan) / 2, r.y + r.h - m - dThick, hSpan, dThick);
+            }
         }
 
         const m = 6;

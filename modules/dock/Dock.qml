@@ -19,6 +19,7 @@ Variants {
 
     property bool enabled: DockState.enabled
     readonly property var pinnedApps: DockState.pinnedApps
+    readonly property string position: DockState.position
 
     model: root.enabled ? Quickshell.screens : []
 
@@ -29,6 +30,9 @@ Variants {
 
         property bool revealHover: false
         readonly property bool launcherOpen: ShellState.anyLauncherOpen()
+        readonly property string edge: root.position
+        readonly property bool isVertical: edge === "left" || edge === "right"
+        readonly property bool shown: win.revealHover && !win.launcherOpen
 
         Timer {
             id: initialRevealTimer
@@ -45,15 +49,22 @@ Variants {
             initialRevealTimer.restart();
         }
 
+        onEdgeChanged: {
+            revealHover = true;
+            initialRevealTimer.restart();
+        }
+
         screen: modelData
         name: "dock"
         WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        anchors.bottom: true
-        anchors.left: true
-        anchors.right: true
-        implicitHeight: 74
+        anchors.top: edge === "top" || isVertical
+        anchors.bottom: edge === "bottom" || isVertical
+        anchors.left: edge === "left" || !isVertical
+        anchors.right: edge === "right" || !isVertical
+        implicitWidth: isVertical ? 74 : 0
+        implicitHeight: isVertical ? 0 : 74
         mask: Region {
             item: hoverTarget
         }
@@ -61,10 +72,10 @@ Variants {
         MouseArea {
             id: hoverTarget
 
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            width: pill.width + Tokens.padding.medium * 2
-            height: win.revealHover ? win.height : Tokens.padding.medium
+            x: win.edge === "right" ? win.width - width : (win.isVertical ? 0 : (win.width - width) / 2)
+            y: win.edge === "bottom" ? win.height - height : (win.isVertical ? (win.height - height) / 2 : 0)
+            width: win.isVertical ? (win.revealHover ? win.width : Tokens.padding.medium) : (pill.width + Tokens.padding.medium * 2)
+            height: win.isVertical ? (pill.height + Tokens.padding.medium * 2) : (win.revealHover ? win.height : Tokens.padding.medium)
             hoverEnabled: true
             onEntered: win.revealHover = true
             onExited: win.revealHover = false
@@ -72,17 +83,18 @@ Variants {
             StyledRect {
                 id: pill
 
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: (win.revealHover && !win.launcherOpen) ? Tokens.padding.medium : -height
-                width: row.implicitWidth + Tokens.padding.medium * 2
-                height: 54
-                radius: height / 2
+                property real slideOffset: win.shown ? Tokens.padding.medium : -(win.isVertical ? width : height)
+
+                x: win.edge === "left" ? slideOffset : (win.edge === "right" ? parent.width - width - slideOffset : (parent.width - width) / 2)
+                y: win.edge === "top" ? slideOffset : (win.edge === "bottom" ? parent.height - height - slideOffset : (parent.height - height) / 2)
+                width: win.isVertical ? 54 : (row.implicitWidth + Tokens.padding.medium * 2)
+                height: win.isVertical ? (row.implicitHeight + Tokens.padding.medium * 2) : 54
+                radius: 27
                 color: Colours.tPalette.m3surfaceContainer
                 border.width: 1
                 border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
 
-                Behavior on anchors.bottomMargin {
+                Behavior on slideOffset {
                     enabled: PowerSaving.animations
 
                     NumberAnimation {
@@ -99,11 +111,14 @@ Variants {
                     level: 3
                 }
 
-                RowLayout {
+                GridLayout {
                     id: row
 
                     anchors.centerIn: parent
-                    spacing: Tokens.spacing.small
+                    columns: win.isVertical ? 1 : Math.max(1, root.pinnedApps.length)
+                    rows: win.isVertical ? Math.max(1, root.pinnedApps.length) : 1
+                    rowSpacing: Tokens.spacing.small
+                    columnSpacing: Tokens.spacing.small
 
                     Repeater {
                         model: root.pinnedApps
