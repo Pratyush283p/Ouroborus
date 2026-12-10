@@ -67,6 +67,7 @@ MouseArea {
         return contentWin ? contentWin.interactionWrapper : (win as QsWindow)?.contentItem ?? null;
     }
     anchors.fill: parent
+    z: 999
 
     enabled: expanded
     visible: opacity > 0

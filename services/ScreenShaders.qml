@@ -81,12 +81,6 @@ Singleton {
             Rectangle {
                 anchors.fill: parent
                 color: tintColor
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: 120
-                    }
-                }
             }
         }
     }

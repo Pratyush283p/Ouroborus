@@ -21,11 +21,23 @@ PageBase {
         return Tr.tr("%1%").arg(Math.round(value * 100));
     }
 
-    readonly property var shaderOptions: [
-        { id: "normal", label: Tr.tr("Normal"), icon: "contrast" },
-        { id: "warm", label: Tr.tr("Warm"), icon: "wb_sunny" },
-        { id: "dark", label: Tr.tr("Dimmed"), icon: "brightness_2" },
-        { id: "grayscale", label: Tr.tr("Cool Dim"), icon: "ac_unit" }
+    readonly property list<MenuItem> shaderItems: [
+        MenuItem {
+            text: Tr.tr("Normal")
+            icon: "contrast"
+        },
+        MenuItem {
+            text: Tr.tr("Warm")
+            icon: "wb_sunny"
+        },
+        MenuItem {
+            text: Tr.tr("Dimmed")
+            icon: "brightness_2"
+        },
+        MenuItem {
+            text: Tr.tr("Cool Dim")
+            icon: "ac_unit"
+        }
     ]
 
     title: Tr.tr("Wallpaper & style")
@@ -305,7 +317,6 @@ PageBase {
 
         ToggleRow {
             Layout.topMargin: Tokens.spacing.extraSmall / 2 - parent.spacing
-            last: true
             text: Tr.tr("Wallpaper behavior")
             subtext: Tr.tr("Smart pause, battery limits and performance rules")
             checked: Wallpapers.behaviorEnabled
@@ -315,60 +326,19 @@ PageBase {
             }
         }
 
-        SectionHeader {
-            text: Tr.tr("Screen shader")
-        }
-
-        ConnectedRect {
-            first: true
+        SelectRow {
+            Layout.topMargin: Tokens.spacing.extraSmall / 2 - parent.spacing
             last: true
-            Layout.fillWidth: true
-            implicitHeight: shaderLayout.implicitHeight + Tokens.padding.medium * 2
-
-            RowLayout {
-                id: shaderLayout
-
-                anchors.fill: parent
-                anchors.margins: Tokens.padding.medium
-                spacing: Tokens.spacing.small
-
-                Repeater {
-                    model: root.shaderOptions
-
-                    StyledRect {
-                        id: shaderChip
-
-                        required property var modelData
-                        readonly property bool active: ScreenShaders.preset === modelData.id
-
-                        Layout.fillWidth: true
-                        implicitHeight: 40
-                        radius: Tokens.rounding.normal
-                        color: active ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh
-
-                        StateLayer {
-                            radius: parent.radius
-                            color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                            onClicked: ScreenShaders.setPreset(shaderChip.modelData.id)
-                        }
-
-                        RowLayout {
-                            anchors.centerIn: parent
-                            spacing: Tokens.spacing.extraSmall
-
-                            MaterialIcon {
-                                text: shaderChip.modelData.icon
-                                color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
-                            }
-
-                            StyledText {
-                                text: shaderChip.modelData.label
-                                color: shaderChip.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                                font: Tokens.font.label.medium
-                            }
-                        }
-                    }
-                }
+            label: Tr.tr("Screen shader")
+            subtext: Tr.tr("Color tint and dim overlay preset")
+            menuOnTop: true
+            fallbackIcon: ScreenShaders.presetIcon()
+            menuItems: root.shaderItems
+            active: root.shaderItems[Math.max(0, ScreenShaders.presets.indexOf(ScreenShaders.preset))]
+            onSelected: item => {
+                const idx = root.shaderItems.indexOf(item);
+                if (idx >= 0 && idx < ScreenShaders.presets.length)
+                    ScreenShaders.setPreset(ScreenShaders.presets[idx]);
             }
         }
     }
