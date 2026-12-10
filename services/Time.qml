@@ -13,10 +13,10 @@ Singleton {
     property int secondsUsers
 
     property alias enabled: clock.enabled
-    readonly property date date: clock.date
-    readonly property int hours: clock.hours
-    readonly property int minutes: clock.minutes
-    readonly property int seconds: clock.seconds
+    readonly property date date: settle.displayedDate
+    readonly property int hours: date.getHours()
+    readonly property int minutes: date.getMinutes()
+    readonly property int seconds: date.getSeconds()
 
     readonly property string timeStr: format(Units.twelveHourClock ? "hh:mm:A" : "hh:mm")
     readonly property list<string> timeComponents: timeStr.split(":")
@@ -25,12 +25,39 @@ Singleton {
     readonly property string amPmStr: timeComponents[2] ?? ""
 
     function format(fmt: string): string {
-        return Tr.formatDateTime(clock.date, fmt);
+        return Tr.formatDateTime(root.date, fmt);
     }
+
+    function syncDate(): void {
+        if (!clock.enabled)
+            return;
+
+        // The runtime's coarse timer can announce the next minute before it starts.
+        const remaining = clock.date.getTime() - Date.now();
+        if (remaining > 0) {
+            settle.interval = remaining;
+            settle.restart();
+            return;
+        }
+
+        settle.stop();
+        settle.displayedDate = clock.date;
+    }
+
+    Component.onCompleted: syncDate()
 
     SystemClock {
         id: clock
 
         precision: root.secondsUsers > 0 || GlobalConfig.bar.clock.showSeconds ? SystemClock.Seconds : SystemClock.Minutes
+        onDateChanged: root.syncDate()
+    }
+
+    Timer {
+        id: settle
+
+        property date displayedDate: new Date()
+
+        onTriggered: root.syncDate()
     }
 }

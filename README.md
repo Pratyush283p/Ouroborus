@@ -52,6 +52,7 @@ ouroborus start
   - Custom `WallpaperCrop` tool (`Crop` in Colour Studio) for non-destructive framing/zooming of both static and video wallpapers with persistent per-wallpaper crop memory.
     Install the Python package `ispc-texcomp` in the crop tool's Python environment to refresh Skwd's compressed selector thumbnails.
   - Update-safe patch workflow (`scripts/skwd-wall/update-skwd-wall` + `scripts/skwd-wall/skwd-custom.patch`).
+  - The still renderer's minute-rollover patch is in `scripts/skwd-wall/skwd-paper-clock.patch`. Apply it to Skwd Paper `ab6d71d` and build `skwd-wall-still` with `cargo build --release --locked -p skwd-wall-still`.
 - **Dynamic Notch Island**: Expands for MPRIS media controls, playback animations, download progress, and notifications.
 - **Nexus Control Center**: Unified settings interface for panels, keybindings, assets, themes, weather, and non-destructive shell updates.
 - **Smart Weather & Power Heuristics**: Atmospheric weather views and automatic media/wallpaper pausing on fullscreen windows, game mode, or battery thresholds.
