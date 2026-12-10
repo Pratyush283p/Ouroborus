@@ -35,6 +35,8 @@ WidgetCard {
     // it, so a burst of analyser updates can't rebuild the whole row
     property var levels: []
 
+    readonly property bool hasAudio: Music.playing || (Players.active?.isPlaying === true)
+
     // The gap between bars, as a share of the room each one has. A token-sized gap is right for the
     // wallpaper, which has the whole screen to spread across, but on a card it leaves 60 bars a
     // fraction of a pixel wide; taking a share of the slot instead keeps them as chunky here as
@@ -47,8 +49,6 @@ WidgetCard {
 
     title: visualiser.style === "" ? Tr.tr("Visualiser") : ""
     icon: visualiser.style === "" ? "graphic_eq" : ""
-
-    readonly property bool hasAudio: Music.playing || (Players.active?.isPlaying === true)
 
     onHasAudioChanged: {
         if (!hasAudio)
@@ -74,11 +74,15 @@ WidgetCard {
             const values = Audio.cava.values;
             // A little floor in the mirrored variant as well, so a quiet room leaves a line on the
             // middle of the card rather than nothing at all (the row below has its own 2px floor)
-            const floor = visualiser.mirrored ? 0.02 : 0;
+            const floor = visualiser.mirrored ? 0.02 : visualiser.style === "wave" ? 0.03 : 0;
             const next = new Array(visualiser.barCount);
-            for (let i = 0; i < visualiser.barCount; i++)
+            let changed = visualiser.levels.length !== next.length;
+            for (let i = 0; i < next.length; i++) {
                 next[i] = Math.min(1, Math.max(floor, values[i] ?? 0));
-            visualiser.levels = next;
+                changed = changed || next[i] !== visualiser.levels[i];
+            }
+            if (changed)
+                visualiser.levels = next;
         }
     }
 
@@ -182,7 +186,6 @@ WidgetCard {
         VisualiserWave {
             levels: visualiser.levels
             barCount: visualiser.barCount
-            hasAudio: visualiser.hasAudio
         }
     }
 }

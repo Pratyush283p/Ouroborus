@@ -14,18 +14,7 @@ Item {
 
     required property var levels
     required property int barCount
-    property bool hasAudio: true
     property bool settled: false
-
-    onHasAudioChanged: {
-        if (hasAudio)
-            settled = false;
-    }
-
-    onLevelsChanged: {
-        if (settled && levels && levels.some(v => (v ?? 0) > 0.031))
-            settled = false;
-    }
 
     // Each curve eases towards the latest levels at its own rate. Eased here rather than through a
     // Behavior, since what moves is a whole array and a Behavior can only ease a number
@@ -71,13 +60,16 @@ Item {
     implicitHeight: 110
     clip: true
 
+    onLevelsChanged: settled = false
+    onBarCountChanged: settled = false
+
     // Fed at the shared decorative rate, like the card's sampling. With the analyser paused the curves
     // hold where they are, the same as the bars do
     Timer {
         interval: PowerSaving.frameMs
         repeat: true
         triggeredOnStart: true
-        running: root.visible && !PowerSaving.pauseVisualisers && (root.hasAudio || !root.settled)
+        running: root.visible && !PowerSaving.pauseVisualisers && !root.settled
 
         onTriggered: {
             const n = root.barCount;
@@ -97,7 +89,7 @@ Item {
             }
             root.front = f;
             root.back = b;
-            if (!root.hasAudio && maxDiff < 0.002)
+            if (maxDiff < 0.002)
                 root.settled = true;
         }
     }

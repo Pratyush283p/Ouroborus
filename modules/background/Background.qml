@@ -75,6 +75,9 @@ Variants {
         Item {
             id: behindClock
 
+            // With an external wallpaper and no spectrum, this item only contains input handling.
+            readonly property Item blurSource: (wallpaper.item || (spectrum.item as Item)?.opacity > 0) ? behindClock : null
+
             anchors.fill: parent
 
             // Press and hold the bare wallpaper to change it, so the switcher is reachable from the
@@ -109,6 +112,8 @@ Variants {
             }
 
             Loader {
+                id: spectrum
+
                 asynchronous: true
                 anchors.fill: parent
                 active: Config.background.visualiser.enabled && !GameMode.enabled
@@ -120,7 +125,6 @@ Variants {
                     wallpaper: wallpaper
                 }
             }
-
         }
 
         // NOTE(fork): the desktop softens while the widget layout is being rearranged, so the snapping
@@ -266,7 +270,7 @@ Variants {
             }
 
             sourceComponent: DesktopClock {
-                wallpaper: behindClock
+                wallpaper: behindClock.blurSource
                 absX: clockLoader.x
                 absY: clockLoader.y
             }
@@ -334,7 +338,7 @@ Variants {
             Component.onCompleted: WidgetData.prime()
 
             sourceComponent: DesktopWidgets {
-                wallpaper: behindClock
+                wallpaper: behindClock.blurSource
                 screenState: widgetsLoader.screenState
                 deskClear: !insets.occupied
                 // The notch centres on the screen minus the bar insets (see modules/drawers/Panels.qml), while the

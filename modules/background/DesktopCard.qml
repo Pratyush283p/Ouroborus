@@ -48,6 +48,7 @@ Item {
     onYChanged: updateOrigin()
     onWidthChanged: updateOrigin()
     onHeightChanged: updateOrigin()
+    onWallpaperChanged: updateOrigin()
     onParentChanged: updateOrigin()
     Component.onCompleted: updateOrigin()
 

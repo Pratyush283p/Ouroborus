@@ -10,6 +10,7 @@ Handles:
 """
 
 import fcntl
+import filecmp
 import os
 import sys
 import json
@@ -353,7 +354,11 @@ def install_targets(targets, stash_mode="no"):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 if src.is_symlink() or dest.is_symlink():
                     dest.unlink(missing_ok=True)
-                shutil.copy2(src, dest, follow_symlinks=False)
+                if src.is_file() and dest.is_file() and filecmp.cmp(src, dest, shallow=False):
+                    # Keep the existing extents shared with the pre-update snapshot.
+                    shutil.copystat(src, dest, follow_symlinks=False)
+                else:
+                    shutil.copy2(src, dest, follow_symlinks=False)
         else:
             # SHELL_DIR directly
             checked_cmd(["git", "fetch", "origin", target_branch], cwd=SHELL_DIR)
