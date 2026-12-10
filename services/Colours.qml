@@ -92,6 +92,10 @@ Singleton {
         }
     }
 
+    function reloadSkwdColors(): void {
+        skwdColorsFile.reload();
+    }
+
     function loadSkwdColors(rawText: string): void {
         if (root.scheme !== "dynamic")
             return;

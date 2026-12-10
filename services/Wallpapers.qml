@@ -211,7 +211,18 @@ Searcher {
     function setWallpaper(path: string): void {
         actualCurrent = path;
         ensurePlaybackCache(path);
-        Quickshell.execDetached(["skwd-helm", "apply", path]);
+        Quickshell.execDetached([
+            "python3", "-c",
+            "import json, subprocess, sys\nfrom pathlib import Path\norig = sys.argv[1]\nhome = Path.home()\ntarget = orig\ncrop_f = home / '.local/share/caelestia/wallpaper_crops.json'\nif crop_f.exists():\n try:\n  cp = json.loads(crop_f.read_text()).get(orig, {}).get('croppedPath')\n  if cp and Path(cp).exists(): target = cp\n except Exception: pass\nwid_f = home / '.local/share/caelestia/wallpaper_widgets.json'\ncfg_f = home / '.config/skwd-wall-v2/config.json'\nif cfg_f.exists():\n try:\n  wmap = json.loads(wid_f.read_text()) if wid_f.exists() else {}\n  items = wmap.get(orig, [])\n  cfg = json.loads(cfg_f.read_text())\n  if cfg.get('widgets', {}).get('items', []) != items:\n   cfg.setdefault('widgets', {})['items'] = items\n   cfg_f.write_text(json.dumps(cfg, indent=2) + '\\n')\n except Exception: pass\nsubprocess.run(['skwd-helm', 'apply', target])",
+            path
+        ]);
+        skwdSyncTimer.restart();
+    }
+
+    Timer {
+        id: skwdSyncTimer
+        interval: 450
+        onTriggered: Colours.reloadSkwdColors()
     }
 
     FileView {
@@ -224,6 +235,7 @@ Searcher {
                 const data = JSON.parse(text());
                 if (data?.path)
                     root.actualCurrent = data.path;
+                skwdSyncTimer.restart();
             } catch (e) {}
         }
     }
