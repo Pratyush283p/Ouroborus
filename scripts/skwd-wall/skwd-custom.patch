@@ -1,40 +1,3 @@
-diff --git a/shaders/item.wgsl b/shaders/item.wgsl
-index c5ef857..9de6d7c 100644
---- a/shaders/item.wgsl
-+++ b/shaders/item.wgsl
-@@ -55,6 +55,7 @@ const BACKFACE: u32 = 32768u;
- const MUTED: u32 = 65536u;
- const UNFRAMED_RECT: u32 = 131072u;
- const CHAMFER: u32 = 262144u;
-+const SUNBURST_UV: u32 = 524288u;
- 
- @vertex
- fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
-@@ -586,11 +587,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-     }
-     var base = in.fill;
-     if (in.misc.x > 0u) {
--        let norm = clamp(
-+        var norm = clamp(
-             card_p / (2.0 * in.half_ext) + vec2(0.5),
-             vec2(0.0),
-             vec2(1.0),
-         );
-+        if ((in.misc.w & SUNBURST_UV) != 0u) {
-+            norm = clamp(in.world / max(globals.resolution, vec2(1.0)) + in.flip.xy, vec2(0.0), vec2(1.0));
-+        }
-         let blur = in.flip.w;
-         let ca = select(0.0, in.flip.y, in.flip.x < 0.001);
-         var rgb: vec3<f32>;
-@@ -627,7 +631,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-         let band = 1.0 - abs(nx - sweep * 1.5 + 0.25) / 0.25;
-         base = vec4(base.rgb + vec3(0.35) * clamp(band, 0.0, 1.0) * 0.35, base.a);
-     }
--    let flip_p = in.flip.x;
-+    let flip_p = select(in.flip.x, 0.0, (in.misc.w & SUNBURST_UV) != 0u);
-     if (flip_p > 0.001 && in.misc.x > 0u) {
-         base = vec4(flip_color(in, clamp(flip_p, 0.0, 1.0)), base.a);
-     }
 diff --git a/src/app/helpers/selection.rs b/src/app/helpers/selection.rs
 index bb51f80..46554c5 100644
 --- a/src/app/helpers/selection.rs
@@ -79,82 +42,6 @@ index bb51f80..46554c5 100644
      if matches!(
          app.config.str_path(skwd_config::keys::selector::START_POSITION).as_str(),
          "applied" | "browsing"
-diff --git a/src/app/scene/core/lifecycle.rs b/src/app/scene/core/lifecycle.rs
-index cbfa1e0..f11e154 100644
---- a/src/app/scene/core/lifecycle.rs
-+++ b/src/app/scene/core/lifecycle.rs
-@@ -446,7 +446,7 @@ impl SceneCore {
-             Mode::Slices => self.sp_target.topology_differs(&sp),
-             Mode::Grid => self.gp_target.topology_differs(&gp),
-             Mode::Hex => self.hp_target.topology_differs(&hp),
--            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection => false,
-+            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection | Mode::Sunburst => false,
-         };
-         if animate && topology_changed {
-             self.begin_transition(0, [0.5, 0.5]);
-diff --git a/src/app/scene/core/mod.rs b/src/app/scene/core/mod.rs
-index 77f427f..e92201a 100644
---- a/src/app/scene/core/mod.rs
-+++ b/src/app/scene/core/mod.rs
-@@ -19,6 +19,7 @@ mod view_hand;
- mod view_hex;
- mod view_sandy;
- mod view_slices;
-+mod view_sunburst;
- 
- pub(crate) use model::{RebuildCtx, SceneCore};
- 
-diff --git a/src/app/scene/core/model.rs b/src/app/scene/core/model.rs
-index 8ea4de2..892960f 100644
---- a/src/app/scene/core/model.rs
-+++ b/src/app/scene/core/model.rs
-@@ -43,6 +43,10 @@ pub struct SceneCore {
-     pub(super) ring: Option<(f32, usize)>,
-     pub(super) scroll_accum: f32,
-     pub(super) scroll_vel: f32,
-+    pub sunburst_anchor: usize,
-+    pub sunburst_dragging: bool,
-+    pub sunburst_drag_pos: Option<[f32; 2]>,
-+    pub sunburst_crops: HashMap<usize, [f32; 2]>,
-     pub(super) grid_max_scroll: f32,
-     pub(super) vis_lo: usize,
-     pub(super) vis_hi: usize,
-@@ -400,6 +404,10 @@ impl SceneCore {
-             ring: None,
-             scroll_accum: 0.0,
-             scroll_vel: 0.0,
-+            sunburst_anchor: 1,
-+            sunburst_dragging: false,
-+            sunburst_drag_pos: None,
-+            sunburst_crops: HashMap::new(),
-             grid_max_scroll: 0.0,
-             vis_lo: 0,
-             vis_hi: 0,
-diff --git a/src/app/scene/core/render_model.rs b/src/app/scene/core/render_model.rs
-index 6bbf6d0..4bf813d 100644
---- a/src/app/scene/core/render_model.rs
-+++ b/src/app/scene/core/render_model.rs
-@@ -65,6 +65,7 @@ impl SceneCore {
-                 self.rebuild_hand(&mut ctx, &mut sinks, entrance);
-                 (Some(self.screen_frame()), None)
-             }
-+            Mode::Sunburst => (self.rebuild_sunburst(&mut ctx, &mut sinks, entrance), None),
-         };
-         self.camera_jump = false;
-         self.rebuild_flip_overlay(&mut ctx, sinks.instances, sinks.wanted);
-diff --git a/src/app/scene/core/selection.rs b/src/app/scene/core/selection.rs
-index 28a3cf0..e2de37c 100644
---- a/src/app/scene/core/selection.rs
-+++ b/src/app/scene/core/selection.rs
-@@ -251,7 +251,7 @@ impl SceneCore {
-         self.reset_to_index(idx, count);
-         self.layout_camera_anchor = matches!(
-             self.mode,
--            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection
-+            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection | Mode::Sunburst
-         );
-         if let Some(camera) = camera.filter(|value| value.is_finite()) {
-             self.camera.snap(camera);
 diff --git a/src/app/update/colour_studio.rs b/src/app/update/colour_studio.rs
 index a588741..70f2876 100644
 --- a/src/app/update/colour_studio.rs
@@ -178,97 +65,6 @@ index a588741..70f2876 100644
      };
      fetch_schemes(app);
      if matches!(msg, StudioMsg::Pick(_)) {
-diff --git a/src/app/update/dispatcher.rs b/src/app/update/dispatcher.rs
-index 21d39c3..25310ef 100644
---- a/src/app/update/dispatcher.rs
-+++ b/src/app/update/dispatcher.rs
-@@ -306,6 +306,7 @@ pub(crate) fn update_inner(app: &mut App, message: Message) -> Task<Message> {
-         }
-         Message::PointerUp => {
-             app.scene.hand_drag_end();
-+            app.scene.sunburst_drag_end();
-             if app.panels.schedule.as_ref().is_some_and(|ed| ed.drag.is_some()) {
-                 return update_inner(
-                     app,
-diff --git a/src/app/update/navigation.rs b/src/app/update/navigation.rs
-index ebbebdd..4c3a3dc 100644
---- a/src/app/update/navigation.rs
-+++ b/src/app/update/navigation.rs
-@@ -15,7 +15,11 @@ use crate::app::helpers::browser_wraps;
- const WHEEL_REST: Duration = Duration::from_millis(250);
- 
- fn ends(app: &App, armed: bool) -> Ends {
--    if app.config.loop_around() && app.scene.connected() { Ends::Loop } else { gated(app, armed) }
-+    if (app.config.loop_around() || app.scene.mode == Mode::Sunburst) && app.scene.connected() {
-+        Ends::Loop
-+    } else {
-+        gated(app, armed)
-+    }
- }
- 
- fn gated(app: &App, armed: bool) -> Ends {
-@@ -41,7 +45,7 @@ pub(super) fn wheel(app: &mut App, amount: f32) -> Task<Message> {
-     app.scene.close_collection();
-     arm_wheel(app);
-     match app.scene.mode {
--        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection => {
-+        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Sunburst => {
-             let steps = app.scene.slice_steps(amount);
-             let ends = if steps == 0 { Ends::Stop } else { wheel_ends(app) };
-             app.scene.slice_move(steps, app.library_session.filtered.len(), ends);
-@@ -98,6 +102,13 @@ pub(super) fn key_step(app: &mut App, delta: i32) -> Task<Message> {
-     if !hand_nav_closes_flip(app) && (app.menu_capturing() || app.detail_open()) {
-         return Task::none();
-     }
-+    if app.scene.mode == Mode::Sunburst && app.input.mods.shift {
-+        if let Some(&store_idx) = app.library_session.filtered.get(app.scene.current) {
-+            app.scene.sunburst_pan_crop(store_idx as usize, delta as f32 * 0.06, 0.0);
-+            app.retick();
-+            return Task::none();
-+        }
-+    }
-     app.scene.kb_nav = true;
-     let count = app.library_session.filtered.len();
-     if let Some(next) = step(app.scene.current, delta, count, loops(app)) {
-diff --git a/src/app/update/picker.rs b/src/app/update/picker.rs
-index 48b2975..0399399 100644
---- a/src/app/update/picker.rs
-+++ b/src/app/update/picker.rs
-@@ -53,6 +53,11 @@ pub(super) fn mouse_moved(app: &mut App, x: f32, y: f32) -> Task<Message> {
-             app.scene.hand_pointer(x, y, hit);
-         }
-         Mode::Depth | Mode::Grid | Mode::Collection => app.scene.hover = hit,
-+        Mode::Sunburst => {
-+            if !app.scene.sunburst_drag_move(x, y) {
-+                app.scene.hover = hit;
-+            }
-+        }
-     }
-     if changed {
-         app.scene.touch();
-@@ -102,6 +107,13 @@ pub(super) fn click(
-             .into_iter()
-             .any(|rect| crate::frontend::ui::back_contains(back, &layout, rect, x, y))
-     });
-+    if app.scene.mode == Mode::Sunburst
-+        && button == MouseButton::Left
-+        && app.scene.sunburst_drag_start(x, y)
-+    {
-+        app.retick();
-+        return Task::none();
-+    }
-     if button == MouseButton::Left && !inside {
-         return super::lifecycle::exit(app);
-     }
-@@ -221,7 +233,7 @@ fn select_click(app: &mut App, idx: usize) -> Task<Message> {
-             }
-             apply_task(app, idx)
-         }
--        Mode::Slices | Mode::Hand => {
-+        Mode::Slices | Mode::Hand | Mode::Sunburst => {
-             if idx == app.scene.current {
-                 return apply_task(app, idx);
-             }
 diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
 index de1a1fe..83b7597 100644
 --- a/src/app/update/strand.rs
@@ -387,116 +183,6 @@ index de1a1fe..83b7597 100644
  }
  
  fn chord(key: &Key, modifiers: Modifiers) -> Option<Chord> {
-diff --git a/src/app/view/composition.rs b/src/app/view/composition.rs
-index 940be88..45477c2 100644
---- a/src/app/view/composition.rs
-+++ b/src/app/view/composition.rs
-@@ -164,6 +164,13 @@ fn overlay_view(app: &App) -> Element<'_, Message> {
-     {
-         layers = layers.push(filter_bar_layer(app, vw, vh));
-     }
-+    if fade > OVERLAY_VISIBILITY
-+        && app.scene.mode == crate::contracts::picker::Mode::Sunburst
-+        && vw > 0.0
-+        && vh > 0.0
-+    {
-+        layers = layers.push(sunburst_pivot_badge(app));
-+    }
- 
-     let overlays_clear = !folio_sheet_open
-         && !app.detail_open()
-@@ -221,3 +228,43 @@ pub(crate) fn tag_cloud_visible(
- ) -> bool {
-     cloud_open && !settings_open && viewport_height > 0.0
- }
-+
-+fn sunburst_pivot_badge(app: &App) -> Element<'_, Message> {
-+    use iced::widget::{column, container, text};
-+    use iced::{Alignment, Color, Padding};
-+
-+    let (px, py, _) = app.scene.sunburst_pivot();
-+    let total = app.library_session.filtered.len();
-+    let num = if total > 0 { app.scene.current + 1 } else { 0 };
-+    let primary = app.theme.palette.primary;
-+    let text_col = Color::from_rgb(
-+        (primary.r * 0.4 + 0.6).min(1.0),
-+        (primary.g * 0.4 + 0.6).min(1.0),
-+        (primary.b * 0.4 + 0.6).min(1.0),
-+    );
-+    let sub_col = Color::from_rgba(text_col.r, text_col.g, text_col.b, 0.78);
-+
-+    let badge = container(
-+        column![
-+            text(format!("{num}")).size(20).color(text_col),
-+            text(format!("ALL · {total}")).size(9).color(sub_col),
-+        ]
-+        .spacing(1)
-+        .align_x(Alignment::Center),
-+    )
-+    .width(68)
-+    .height(68)
-+    .align_x(Alignment::Center)
-+    .align_y(Alignment::Center);
-+
-+    container(badge)
-+        .width(Length::Fill)
-+        .height(Length::Fill)
-+        .padding(Padding {
-+            top: (py - 34.0).max(0.0),
-+            left: (px - 34.0).max(0.0),
-+            right: 0.0,
-+            bottom: 0.0,
-+        })
-+        .into()
-+}
-diff --git a/src/app/view/layout.rs b/src/app/view/layout.rs
-index 87053a1..66e3e2d 100644
---- a/src/app/view/layout.rs
-+++ b/src/app/view/layout.rs
-@@ -49,7 +49,7 @@ impl<'a> LayoutContext<'a> {
-             Mode::Slices | Mode::Depth => self.params.slices.slice_h + SLICE_CHROME,
-             Mode::Grid => self.params.grid.total_h() + GRID_CHROME,
-             Mode::Hex => self.params.hex.content_h() + HEX_CHROME,
--            Mode::Sandy | Mode::Hand | Mode::Collection => {
-+            Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Sunburst => {
-                 (self.viewport.1 - OVERLAP_CHROME).max(OVERLAP_MIN)
-             }
-         }
-diff --git a/src/contracts/picker/mode.rs b/src/contracts/picker/mode.rs
-index 24050fd..672a052 100644
---- a/src/contracts/picker/mode.rs
-+++ b/src/contracts/picker/mode.rs
-@@ -9,6 +9,7 @@ pub enum Mode {
-     Sandy,
-     Hand,
-     Collection,
-+    Sunburst,
- }
- 
- impl Mode {
-@@ -31,6 +32,7 @@ impl Mode {
-             "sandy" | "nova" => Some(Self::Sandy),
-             "hand" => Some(Self::Hand),
-             "collection" => Some(Self::Collection),
-+            "sunburst" => Some(Self::Sunburst),
-             _ => None,
-         }
-     }
-@@ -48,12 +50,13 @@ impl Mode {
-             Self::Sandy => "sandy",
-             Self::Hand => "hand",
-             Self::Collection => "collection",
-+            Self::Sunburst => "sunburst",
-         }
-     }
- 
-     pub const fn corners(self) -> Option<&'static CornerKeys> {
-         match self {
--            Self::Slices | Self::Sandy => Some(&corners::SLICES),
-+            Self::Slices | Self::Sandy | Self::Sunburst => Some(&corners::SLICES),
-             Self::Depth => Some(&corners::DEPTH),
-             Self::Grid => Some(&corners::GRID),
-             Self::Hand => Some(&corners::HAND),
 diff --git a/src/frontend/colour_studio/controls.rs b/src/frontend/colour_studio/controls.rs
 index 68cc383..8c62330 100644
 --- a/src/frontend/colour_studio/controls.rs
@@ -578,87 +264,194 @@ index 909a6b8..fffe85f 100644
          }
          Effect::None
      }
-diff --git a/src/frontend/settings/layout_place.rs b/src/frontend/settings/layout_place.rs
-index e63f32f..9a56595 100644
---- a/src/frontend/settings/layout_place.rs
-+++ b/src/frontend/settings/layout_place.rs
-@@ -589,7 +589,7 @@ fn parts(mode: Mode) -> &'static [Part] {
-         Mode::Hex => &HEX,
-         Mode::Grid => &WALL,
-         Mode::Depth => &DEPTH,
--        Mode::Collection => &COLLECTION,
-+        Mode::Collection | Mode::Sunburst => &COLLECTION,
+diff --git a/src/frontend/ui/bar/view.rs b/src/frontend/ui/bar/view.rs
+index dc52b04..03901ed 100644
+--- a/src/frontend/ui/bar/view.rs
++++ b/src/frontend/ui/bar/view.rs
+@@ -9,7 +9,7 @@ use super::super::color::swatch_color;
+ use super::super::misc::{FadeFrame, NERD_FONT, UI_FONT, glyph_width, mid_text};
+ use super::super::{mirror_x_for, parallelogram, with_alpha};
+ use super::canvas::FilterBar;
+-use super::catalog::{DROP_ARROW, DROP_ARROW_UP, ICON_FOLDER, SWATCH_CELL_SIZE, SWATCH_RADIUS};
++use super::catalog::{DROP_ARROW, DROP_ARROW_UP, ICON_FOLDER, SWATCH_CELL_SIZE};
+ use super::menu::{MenuKind, folder_depth, folder_label};
+ use super::model::{BarItem, BarNotice, BarVisualStyle, SWATCH_CELLS};
+ use super::reorder::EditBar;
+@@ -35,6 +35,53 @@ pub(super) fn draw_filter_bar(
+     let palette = bar.pal;
+     bar.cache.draw(renderer, bounds.size(), |frame| {
+         let frame = &mut FadeFrame::new(frame, bar.fade.clamp(0.0, 1.0));
++        if !bar.model.items.is_empty() {
++            let mut min_x = f32::INFINITY;
++            let mut min_y = f32::INFINITY;
++            let mut max_x = f32::NEG_INFINITY;
++            let mut max_y = f32::NEG_INFINITY;
++            for item in &bar.model.items {
++                let (vx, vw) = item_visual_bounds(item, bar.visual_style);
++                min_x = min_x.min(vx);
++                min_y = min_y.min(item.y);
++                max_x = max_x.max(vx + vw);
++                max_y = max_y.max(item.y + item.h);
++            }
++            if let Some((sx, sy)) = bar.model.swatch_at
++                && !bar.theme_swatch.is_empty()
++            {
++                let cell = SWATCH_CELL_SIZE * bar.scale;
++                let strip = bar.theme_swatch.len().min(SWATCH_CELLS) as f32 * cell;
++                min_x = min_x.min(sx);
++                min_y = min_y.min(sy);
++                max_x = max_x.max(sx + strip);
++                max_y = max_y.max(sy + cell);
++            }
++            if min_x.is_finite() && max_x > min_x && max_y > min_y {
++                let pad_x = 8.0 * bar.scale;
++                let pad_y = 5.0 * bar.scale;
++                let dock_rect = Rectangle::new(
++                    Point::new((min_x - pad_x).max(0.0), (min_y - pad_y).max(0.0)),
++                    Size::new(
++                        (max_x - min_x + pad_x * 2.0).min(bounds.width),
++                        max_y - min_y + pad_y * 2.0,
++                    ),
++                );
++                let radius = (dock_rect.height * 0.5).min(18.0 * bar.scale);
++                let dock = canvas::Path::rounded_rectangle(
++                    dock_rect.position(),
++                    dock_rect.size(),
++                    radius.into(),
++                );
++                frame.fill(&dock, with_alpha(palette.surface, 0.88));
++                frame.stroke(
++                    &dock,
++                    Stroke::default()
++                        .with_color(with_alpha(palette.outline, 0.22))
++                        .with_width(1.0),
++                );
++            }
++        }
+         let mut order: Vec<usize> = (0..bar.model.items.len()).collect();
+         order.sort_by_key(|&index| {
+             let depth = bar.model.items[index].z;
+@@ -214,18 +261,22 @@ fn draw_swatch_strip_colors(
+     x: f32,
+     y: f32,
+     scale: f32,
+-    style: BarVisualStyle,
++    _style: BarVisualStyle,
+     rtl: bool,
+ ) {
+     let cell = SWATCH_CELL_SIZE * scale;
+     let strip = SWATCH_CELLS as f32 * cell;
+     for (index, color) in colors.iter().take(SWATCH_CELLS).enumerate() {
+         let cell_x = x + mirror_x_for(rtl, index as f32 * cell, cell, strip);
+-        let shape = style_path(cell_x, y, cell, cell, SWATCH_RADIUS * scale, style);
++        let shape = canvas::Path::rounded_rectangle(
++            Point::new(cell_x, y),
++            Size::new(cell, cell),
++            (cell * 0.5).into(),
++        );
+         frame.fill(&shape, *color);
+         frame.stroke(
+             &shape,
+-            Stroke::default().with_color(with_alpha(Color::BLACK, 0.25)).with_width(1.0),
++            Stroke::default().with_color(with_alpha(Color::BLACK, 0.22)).with_width(1.0),
+         );
+     }
+ }
+@@ -248,9 +299,9 @@ pub(crate) fn control_background(palette: &Palette, active: bool, hovered: bool)
+     if active {
+         palette.primary
+     } else if hovered {
+-        with_alpha(palette.hover, 0.82)
++        with_alpha(palette.hover, 0.90)
+     } else {
+-        with_alpha(palette.surface_container, 0.92)
++        with_alpha(palette.surface_container, 0.82)
      }
  }
  
-@@ -941,7 +941,7 @@ fn placement(mode: Mode, pool: &mut Vec<Row>) -> Section {
-         Mode::Grid => Some(&WALL_PAD),
-         Mode::Sandy => Some(&SANDY_PAD),
-         Mode::Hand => Some(&HAND_PAD),
--        Mode::Depth | Mode::Collection => None,
-+        Mode::Depth | Mode::Collection | Mode::Sunburst => None,
-     };
-     let name = mode_label(mode);
-     let mut left = match spec {
-@@ -994,6 +994,9 @@ fn placement(mode: Mode, pool: &mut Vec<Row>) -> Section {
+@@ -265,16 +316,13 @@ pub(crate) fn control_text(palette: &Palette, active: bool, hovered: bool) -> Co
  }
  
- fn mode_label(mode: Mode) -> &'static str {
-+    if mode == Mode::Sunburst {
-+        return "Sunburst";
+ pub(crate) fn control_border(palette: &Palette, active: bool, hovered: bool) -> Color {
+-    with_alpha(
+-        palette.outline,
+-        if active {
+-            0.72
+-        } else if hovered {
+-            0.58
+-        } else {
+-            0.4
+-        },
+-    )
++    if active {
++        with_alpha(palette.primary, 0.0)
++    } else if hovered {
++        with_alpha(palette.primary, 0.36)
++    } else {
++        with_alpha(palette.outline, 0.16)
 +    }
-     tr(match mode {
-         Mode::Slices => "settings-selector-mode-slices",
-         Mode::Hex => "settings-selector-mode-hex",
-@@ -1001,7 +1004,7 @@ fn mode_label(mode: Mode) -> &'static str {
-         Mode::Sandy => "settings-selector-mode-sandy",
-         Mode::Hand => "settings-selector-mode-hand",
-         Mode::Depth => "settings-selector-mode-depth",
--        Mode::Collection => "settings-selector-mode-collection",
-+        Mode::Collection | Mode::Sunburst => "settings-selector-mode-collection",
-     })
  }
  
-diff --git a/src/frontend/settings/tabs/builder.rs b/src/frontend/settings/tabs/builder.rs
-index be353b2..57e1b5c 100644
---- a/src/frontend/settings/tabs/builder.rs
-+++ b/src/frontend/settings/tabs/builder.rs
-@@ -403,7 +403,7 @@ fn compose_mode_sections(
-         Mode::Grid => Some(crate::i18n::text("settings-position-wall-card")),
-         Mode::Sandy => Some(crate::i18n::text("settings-position-sandy-card")),
-         Mode::Hand => Some(crate::i18n::text("settings-position-hand-card")),
--        Mode::Depth | Mode::Collection => None,
-+        Mode::Depth | Mode::Collection | Mode::Sunburst => None,
-         Mode::Slices => Some(crate::i18n::text("settings-position-slices-card")),
-     };
+ pub(super) fn item_visual_bounds(item: &BarItem, style: BarVisualStyle) -> (f32, f32) {
+@@ -318,13 +366,10 @@ fn style_path(
+     y: f32,
+     width: f32,
+     height: f32,
+-    accent: f32,
++    _accent: f32,
+     style: BarVisualStyle,
+ ) -> canvas::Path {
+     match style {
+-        BarVisualStyle::Slices => {
+-            slat_path(x, y, width, height, accent.abs().min(width * 0.35).copysign(accent))
+-        }
+         BarVisualStyle::Hex => {
+             let cut = (height * 0.28).min(width * 0.18).max(2.0);
+             canvas::Path::new(|builder| {
+@@ -337,35 +382,24 @@ fn style_path(
+                 builder.close();
+             })
+         }
+-        BarVisualStyle::Wall => canvas::Path::rectangle(
++        BarVisualStyle::Slices | BarVisualStyle::Wall => canvas::Path::rounded_rectangle(
+             Point::new(x + 0.5, y + 0.5),
+             Size::new((width - 1.0).max(1.0), (height - 1.0).max(1.0)),
++            (height * 0.5).min(14.0).into(),
+         ),
+     }
+ }
  
-@@ -424,7 +424,7 @@ fn compose_mode_sections(
-                 Mode::Sandy => crate::i18n::text("settings-selector-sandy-card"),
-                 Mode::Hand => crate::i18n::text("settings-selector-hand-card"),
-                 Mode::Slices => crate::i18n::text("settings-selector-slice-size-card"),
--                Mode::Depth | Mode::Collection => unreachable!(),
-+                Mode::Depth | Mode::Collection | Mode::Sunburst => unreachable!(),
-             };
-             let mut source = take_card(selector, source_title);
-             if mode == Mode::Hand {
-diff --git a/src/frontend/settings/tabs/selector_tab.rs b/src/frontend/settings/tabs/selector_tab.rs
-index 2dae4e2..bfdc60e 100644
---- a/src/frontend/settings/tabs/selector_tab.rs
-+++ b/src/frontend/settings/tabs/selector_tab.rs
-@@ -122,7 +122,12 @@ pub(super) fn selector_cards(builder: &mut Builder<'_>, mode: &str) {
-             options: crate::contracts::picker::Mode::ALL
-                 .iter()
-                 .map(|mode| {
--                    (mode.as_key().to_string(), tr(mode_label_key(mode.as_key())).to_string())
-+                    let label = if mode.as_key() == "sunburst" {
-+                        "Sunburst".to_string()
-+                    } else {
-+                        tr(mode_label_key(mode.as_key())).to_string()
-+                    };
-+                    (mode.as_key().to_string(), label)
-                 })
-                 .collect(),
-             current: display_mode.to_string(),
+-fn panel_path(rectangle: Rectangle, style: BarVisualStyle, rtl: bool) -> canvas::Path {
++fn panel_path(rectangle: Rectangle, style: BarVisualStyle, _rtl: bool) -> canvas::Path {
+     match style {
+-        BarVisualStyle::Slices if rtl => {
+-            let Rectangle { x, y, width, height } = rectangle;
+-            let cut = 10.0;
+-            canvas::Path::new(|builder| {
+-                builder.move_to(Point::new(x, y));
+-                builder.line_to(Point::new(x + width - cut, y));
+-                builder.line_to(Point::new(x + width, y + cut));
+-                builder.line_to(Point::new(x + width, y + height));
+-                builder.line_to(Point::new(x + cut, y + height));
+-                builder.line_to(Point::new(x, y + height - cut));
+-                builder.close();
+-            })
+-        }
+-        BarVisualStyle::Slices => {
+-            cut_rect(rectangle.x, rectangle.y, rectangle.width, rectangle.height, 10.0)
+-        }
+         BarVisualStyle::Hex => {
+             style_path(rectangle.x, rectangle.y, rectangle.width, rectangle.height, 10.0, style)
+         }
+-        BarVisualStyle::Wall => canvas::Path::rectangle(rectangle.position(), rectangle.size()),
++        BarVisualStyle::Slices | BarVisualStyle::Wall => canvas::Path::rounded_rectangle(
++            rectangle.position(),
++            rectangle.size(),
++            14.0.into(),
++        ),
+     }
+ }
+ 
 diff --git a/src/shell/shell.rs b/src/shell/shell.rs
 index 9e5e9dd..ee93482 100644
 --- a/src/shell/shell.rs
