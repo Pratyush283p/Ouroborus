@@ -6,6 +6,7 @@ caelestia-companion.py - Antigravity Agentic Desktop Companion
 import sys
 import os
 import json
+import re
 import subprocess
 import shutil
 import time
@@ -88,7 +89,6 @@ def agentic_action(query):
     # Timer actions
     if "timer" in q:
         # Check if minutes specified
-        import re
         match = re.search(r"(\d+)\s*(?:min|minute)", q)
         minutes = int(match.group(1)) if match else 15
         run_cmd("qs -c caelestia ipc call drawers toggle timerPane")
@@ -112,7 +112,7 @@ def agentic_action(query):
     if any(k in q for k in ["who are you", "what are you"]):
         return "I am your Antigravity Desktop Companion, powered by Google DeepMind's agentic AI. I live right here inside your Caelestia Hyprland desktop environment."
 
-    if any(k in q for k in ["hello", "hi", "hey"]):
+    if re.fullmatch(r"(hello|hi|hey)[.!?]*", q):
         return "Hey there! Ready to assist you. Ask me to run system checks, control media, set timers, or automate tasks."
 
     if "how are you" in q:
@@ -129,21 +129,27 @@ def agentic_action(query):
         "/usr/bin/agy"
     ]
     agy_path = next((p for p in agy_candidates if p and os.path.exists(p) and os.access(p, os.X_OK)), None)
-    if agy_path:
-        try:
-            cmd = [agy_path, "-p", query, "--print-timeout", "20s"]
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
-            if res.returncode == 0 and res.stdout.strip():
-                lines = res.stdout.strip().split("\n")
-                filtered = [l for l in lines if not l.startswith("I11") and not l.startswith("E11") and not l.startswith("WARNING:") and not l.startswith("ERROR:")]
-                ans = "\n".join(filtered).strip()
-                if ans:
-                    return ans
-        except Exception:
-            pass
+    if not agy_path:
+        return "The Antigravity CLI is unavailable. Local commands still work."
 
-    # Fallback response
-    return f"Understood: '{query}'. Antigravity agentic core is active. I can automate desktop tasks or configure shell settings for you."
+    try:
+        cmd = [agy_path, "-p", query, "--print-timeout", "20s"]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+    except subprocess.TimeoutExpired:
+        return "Antigravity did not respond in time. Try again."
+    except OSError:
+        return "Antigravity could not start. Local commands still work."
+
+    if res.returncode == 0:
+        lines = res.stdout.splitlines()
+        reply = "\n".join(line for line in lines if not line.startswith(("I11", "E11", "WARNING:", "ERROR:"))).strip()
+        if reply:
+            return reply
+
+    diagnostics = (res.stderr + "\n" + res.stdout).lower()
+    if "quota" in diagnostics or "rate limit" in diagnostics:
+        return "Antigravity has reached its usage limit. Local commands still work."
+    return "Antigravity could not answer. Local commands still work."
 
 def main():
     if len(sys.argv) < 2:

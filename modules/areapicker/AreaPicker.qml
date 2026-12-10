@@ -9,6 +9,15 @@ import qs.components.misc
 import qs.services
 
 Scope {
+    Connections {
+        function onScreensChanged(): void {
+            // Drop the active capture immediately when display topology changes.
+            root.activeAsync = false;
+        }
+
+        target: Quickshell
+    }
+
     LazyLoader {
         id: root
 

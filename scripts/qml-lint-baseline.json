@@ -1,7 +1,4 @@
 {
-  "components/ScreenState.qml": {
-    "section-order": 3
-  },
   "components/effects/Elevation.qml": {
     "section-order": 2
   },
@@ -9,8 +6,141 @@
     "missing-section-separator": 2,
     "section-order": 30
   },
+  "modules/antigravity/ClaudeExperience.qml": {
+    "missing-section-separator": 59,
+    "section-order": 61
+  },
+  "modules/antigravity/ClaudeLoginView.qml": {
+    "missing-section-separator": 12
+  },
+  "modules/antigravity/ClaudeLogo.qml": {
+    "missing-section-separator": 1
+  },
+  "modules/antigravity/ClaudeStore.qml": {
+    "missing-section-separator": 79,
+    "section-order": 85
+  },
+  "modules/antigravity/ClaudeStudioView.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 7,
+    "section-order": 1
+  },
+  "modules/antigravity/ClaudeTerminal.qml": {
+    "missing-section-separator": 9
+  },
+  "modules/antigravity/ClaudeTerminalView.qml": {
+    "missing-section-separator": 5,
+    "section-order": 1
+  },
+  "modules/antigravity/ClaudeWelcomeOverlay.qml": {
+    "missing-section-separator": 8,
+    "section-order": 5
+  },
+  "modules/antigravity/ClawdMascot.qml": {
+    "missing-section-separator": 19,
+    "section-order": 14
+  },
+  "modules/antigravity/LaunchBullet.qml": {
+    "missing-section-separator": 3
+  },
+  "modules/antigravity/LoginLinkBar.qml": {
+    "import-order": 1,
+    "missing-section-separator": 7,
+    "section-order": 2
+  },
+  "modules/antigravity/PanelSfx.qml": {
+    "missing-section-separator": 5,
+    "section-order": 7
+  },
+  "modules/antigravity/StudioCenterEditor.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 25,
+    "section-order": 1
+  },
+  "modules/antigravity/StudioCommandsPane.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 39,
+    "section-order": 21
+  },
+  "modules/antigravity/StudioFilesPane.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 11
+  },
+  "modules/antigravity/StudioFunctionsPane.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 5
+  },
+  "modules/antigravity/StudioModelEffortAccordion.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 14,
+    "section-order": 1
+  },
+  "modules/antigravity/StudioRightRail.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 6
+  },
+  "modules/antigravity/StudioSessionsPane.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 8
+  },
+  "modules/antigravity/WelcomeBackdrop.qml": {
+    "missing-section-separator": 16,
+    "section-order": 6
+  },
+  "modules/antigravity/WelcomeHero.qml": {
+    "missing-section-separator": 34,
+    "section-order": 30
+  },
+  "modules/background/AddWidgetSheet.qml": {
+    "section-order": 1
+  },
   "modules/background/Background.qml": {
     "section-order": 4
+  },
+  "modules/background/DepthClock.qml": {
+    "missing-section-separator": 4,
+    "section-order": 3
+  },
+  "modules/background/FloorEqualizer.qml": {
+    "section-order": 1
+  },
+  "modules/background/Wallpaper.qml": {
+    "import-order": 1,
+    "missing-section-separator": 13,
+    "section-order": 6
+  },
+  "modules/background/widgets/BatteryCard.qml": {
+    "section-order": 1
+  },
+  "modules/background/widgets/CalendarCard.qml": {
+    "section-order": 2
+  },
+  "modules/background/widgets/FetchCard.qml": {
+    "section-order": 2
+  },
+  "modules/background/widgets/LyricsHighlightView.qml": {
+    "blank-before-close-brace": 1
+  },
+  "modules/background/widgets/MediaArt.qml": {
+    "missing-section-separator": 1,
+    "section-order": 1
+  },
+  "modules/background/widgets/NetworkCard.qml": {
+    "section-order": 1
+  },
+  "modules/background/widgets/PhotoCard.qml": {
+    "section-order": 1
+  },
+  "modules/background/widgets/PhotoFramed.qml": {
+    "missing-section-separator": 4,
+    "section-order": 5
+  },
+  "modules/background/widgets/PhotoShaped.qml": {
+    "missing-section-separator": 1,
+    "section-order": 3
+  },
+  "modules/background/widgets/SunCard.qml": {
+    "section-order": 1
   },
   "modules/bar/Bar.qml": {
     "section-order": 8
@@ -21,11 +151,32 @@
   "modules/bar/components/HWorkspaces.qml": {
     "section-order": 1
   },
+  "modules/bar/popouts/Bluetooth.qml": {
+    "missing-section-separator": 1,
+    "section-order": 1
+  },
   "modules/bar/popouts/ClipWrapper.qml": {
     "section-order": 7
   },
+  "modules/bar/popouts/Network.qml": {
+    "missing-section-separator": 1
+  },
+  "modules/dashboard/Companion.qml": {
+    "missing-section-separator": 3,
+    "section-order": 1
+  },
   "modules/dashboard/Media.qml": {
     "section-order": 3
+  },
+  "modules/dashboard/Performance.qml": {
+    "missing-section-separator": 1
+  },
+  "modules/dashboard/dash/DateTime.qml": {
+    "missing-section-separator": 1,
+    "section-order": 3
+  },
+  "modules/dashboard/dash/Media.qml": {
+    "section-order": 1
   },
   "modules/dashboard/media/CoverVisualiser.qml": {
     "section-order": 5
@@ -35,6 +186,36 @@
   },
   "modules/dashboard/media/LocalControls.qml": {
     "section-order": 1
+  },
+  "modules/dashboard/weather/SmartSkyBackdrop.qml": {
+    "missing-section-separator": 104,
+    "section-order": 99
+  },
+  "modules/dashboard/weather/WeatherScene.qml": {
+    "missing-section-separator": 140,
+    "section-order": 109
+  },
+  "modules/dashboard/weather/smartweather/SmartLineIcon.qml": {
+    "missing-section-separator": 38,
+    "section-order": 4
+  },
+  "modules/dashboard/weather/smartweather/SmartMirrorTheme.qml": {
+    "file-structure": 1,
+    "import-order": 1
+  },
+  "modules/dashboard/weather/smartweather/SmartSkyBackdrop.qml": {
+    "missing-section-separator": 104,
+    "section-order": 99
+  },
+  "modules/dashboard/weather/smartweather/SmartWeatherData.qml": {
+    "file-structure": 1,
+    "import-order": 1,
+    "missing-section-separator": 1,
+    "section-order": 3
+  },
+  "modules/dashboard/weather/smartweather/SmartWeatherPage.qml": {
+    "missing-section-separator": 53,
+    "section-order": 39
   },
   "modules/drawers/ContentWindow.qml": {
     "blank-after-open-brace": 1,
@@ -46,19 +227,66 @@
   "modules/drawers/Panels.qml": {
     "section-order": 1
   },
+  "modules/launcher/ColorFilterBar.qml": {
+    "missing-section-separator": 10
+  },
+  "modules/launcher/Content.qml": {
+    "missing-section-separator": 7,
+    "section-order": 7
+  },
+  "modules/launcher/LockThemeList.qml": {
+    "missing-section-separator": 4,
+    "section-order": 4
+  },
+  "modules/launcher/WallpaperList.qml": {
+    "missing-section-separator": 7,
+    "section-order": 11
+  },
+  "modules/launcher/items/LockThemeItem.qml": {
+    "missing-section-separator": 12,
+    "section-order": 8
+  },
+  "modules/launcher/items/WallpaperItem.qml": {
+    "missing-section-separator": 5,
+    "section-order": 4
+  },
+  "modules/launcher/services/Ai.qml": {
+    "section-order": 5
+  },
   "modules/lock/Media.qml": {
     "import-order": 1
   },
   "modules/nexus/NavPane.qml": {
     "blank-before-close-brace": 1,
-    "section-order": 1
+    "missing-section-separator": 6,
+    "section-order": 10
+  },
+  "modules/nexus/Nexus.qml": {
+    "missing-section-separator": 3,
+    "section-order": 4
   },
   "modules/nexus/PageRegistry.qml": {
     "section-order": 1
   },
+  "modules/nexus/common/PageBase.qml": {
+    "missing-section-separator": 1
+  },
+  "modules/nexus/common/WallItem.qml": {
+    "missing-section-separator": 3
+  },
   "modules/nexus/navpane/NavLocations.qml": {
-    "blank-before-close-brace": 1,
-    "section-order": 5
+    "section-order": 6
+  },
+  "modules/nexus/pages/AntigravityPage.qml": {
+    "missing-section-separator": 15,
+    "section-order": 11
+  },
+  "modules/nexus/pages/AppsPage.qml": {
+    "section-order": 1
+  },
+  "modules/nexus/pages/AssetsPage.qml": {
+    "missing-section-separator": 3,
+    "section-order": 3
   },
   "modules/nexus/pages/GestureDirectionPicker.qml": {
     "section-order": 1
@@ -72,17 +300,111 @@
   "modules/nexus/pages/LayoutPage.qml": {
     "section-order": 10
   },
+  "modules/nexus/pages/LockThemeSettings.qml": {
+    "missing-section-separator": 19,
+    "section-order": 9
+  },
+  "modules/nexus/pages/NetworkPage.qml": {
+    "missing-section-separator": 17
+  },
+  "modules/nexus/pages/PluginsPage.qml": {
+    "missing-section-separator": 9,
+    "section-order": 9
+  },
+  "modules/nexus/pages/WallpaperAndStyle.qml": {
+    "missing-section-separator": 2,
+    "section-order": 4
+  },
+  "modules/nexus/pages/assets/CursorRow.qml": {
+    "missing-section-separator": 1,
+    "section-order": 2
+  },
+  "modules/nexus/pages/assets/FontUploadRow.qml": {
+    "missing-section-separator": 1,
+    "section-order": 2
+  },
   "modules/nexus/pages/battery/TimeoutRow.qml": {
     "section-order": 2
   },
-  "modules/notch/Pill.qml": {
+  "modules/nexus/pages/network/gargantua/BlackHoleNetworkView.qml": {
+    "missing-section-separator": 262,
+    "section-order": 248
+  },
+  "modules/nexus/pages/network/gargantua/ConnectedHeroView.qml": {
+    "missing-section-separator": 44,
+    "section-order": 33
+  },
+  "modules/nexus/pages/network/gargantua/HostScanButton.qml": {
+    "missing-section-separator": 4,
     "section-order": 2
+  },
+  "modules/nexus/pages/network/gargantua/HubSourceGlyph.qml": {
+    "missing-section-separator": 2
+  },
+  "modules/nexus/pages/network/gargantua/InteractiveRadarView.qml": {
+    "missing-section-separator": 74,
+    "section-order": 70
+  },
+  "modules/nexus/pages/network/gargantua/MinimalInfoTiles.qml": {
+    "missing-section-separator": 2,
+    "section-order": 1
+  },
+  "modules/nexus/pages/network/gargantua/NetLook.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 2,
+    "section-order": 1
+  },
+  "modules/nexus/pages/network/gargantua/NetworkBackdrop.qml": {
+    "missing-section-separator": 33,
+    "section-order": 33
+  },
+  "modules/nexus/pages/network/gargantua/NetworkInfoDrawer.qml": {
+    "missing-section-separator": 37,
+    "section-order": 20
+  },
+  "modules/nexus/pages/network/gargantua/NetworkStore.qml": {
+    "missing-section-separator": 121,
+    "section-order": 132
+  },
+  "modules/nexus/pages/network/gargantua/NetworkStyleShell.qml": {
+    "missing-section-separator": 54,
+    "section-order": 41
+  },
+  "modules/nexus/pages/network/gargantua/PanelLayout.qml": {
+    "file-structure": 1
+  },
+  "modules/nexus/pages/network/gargantua/Sounds.qml": {
+    "file-structure": 1,
+    "missing-section-separator": 2,
+    "section-order": 3
+  },
+  "modules/nexus/pages/network/gargantua/ThemeBackend.qml": {
+    "file-structure": 1
+  },
+  "modules/nexus/pages/network/gargantua/TopRightModeSwitcher.qml": {
+    "missing-section-separator": 17,
+    "section-order": 4
+  },
+  "modules/nexus/pages/wallandstyle/WallpaperSelect.qml": {
+    "missing-section-separator": 5,
+    "section-order": 4
+  },
+  "modules/nexus/pages/wallandstyle/WallpaperSettings.qml": {
+    "missing-section-separator": 1
+  },
+  "modules/notch/HitodamaPill.qml": {
+    "missing-section-separator": 12,
+    "section-order": 10
   },
   "modules/notch/Wrapper.qml": {
     "section-order": 19
   },
   "modules/notifpopout/Content.qml": {
-    "import-order": 1
+    "missing-section-separator": 1
+  },
+  "modules/notifpopout/TimerPane.qml": {
+    "missing-section-separator": 1,
+    "section-order": 2
   },
   "modules/overview/Content.qml": {
     "section-order": 7
@@ -96,6 +418,9 @@
   "modules/overview/WorkspaceCard.qml": {
     "section-order": 16
   },
+  "modules/sidebar/Content.qml": {
+    "missing-section-separator": 1
+  },
   "modules/sidebar/Notif.qml": {
     "section-order": 1
   },
@@ -103,14 +428,42 @@
     "missing-section-separator": 4,
     "section-order": 8
   },
+  "modules/utilities/cards/PhoneShare.qml": {
+    "missing-section-separator": 1,
+    "section-order": 3
+  },
   "modules/utilities/toasts/Toasts.qml": {
     "section-order": 1
+  },
+  "scripts/companion/CompanionSettings.qml": {
+    "missing-section-separator": 10,
+    "section-order": 10
+  },
+  "scripts/companion/companion_view.qml": {
+    "missing-section-separator": 22,
+    "section-order": 18
+  },
+  "scripts/skwd-wall/WallpaperCrop/App.qml": {
+    "missing-section-separator": 22,
+    "section-order": 14
+  },
+  "services/AudioMirror.qml": {
+    "import-order": 1
+  },
+  "services/Colours.qml": {
+    "missing-section-separator": 2,
+    "section-order": 4
   },
   "services/Equalizer.qml": {
     "section-order": 2
   },
+  "services/GameMode.qml": {
+    "missing-section-separator": 1,
+    "section-order": 2
+  },
   "services/Hypr.qml": {
-    "section-order": 1
+    "missing-section-separator": 1,
+    "section-order": 3
   },
   "services/InputSettings.qml": {
     "missing-section-separator": 1,
@@ -119,9 +472,23 @@
   "services/Keybinds.qml": {
     "section-order": 2
   },
+  "services/LockThemes.qml": {
+    "missing-section-separator": 2,
+    "section-order": 3
+  },
   "services/Music.qml": {
     "missing-section-separator": 2,
     "section-order": 71
+  },
+  "services/Nmcli.qml": {
+    "missing-section-separator": 1
+  },
+  "services/NotchIsland.qml": {
+    "missing-section-separator": 1
+  },
+  "services/NotifData.qml": {
+    "missing-section-separator": 1,
+    "section-order": 1
   },
   "services/Players.qml": {
     "missing-section-separator": 2,
@@ -132,6 +499,28 @@
     "section-order": 4
   },
   "services/Recorder.qml": {
-    "section-order": 4
+    "section-order": 5
+  },
+  "services/ResourceHistory.qml": {
+    "missing-section-separator": 1
+  },
+  "services/Sensors.qml": {
+    "section-order": 1
+  },
+  "services/ShellBranding.qml": {
+    "missing-section-separator": 2,
+    "section-order": 7
+  },
+  "services/Wallpapers.qml": {
+    "import-order": 1,
+    "missing-section-separator": 9,
+    "section-order": 24
+  },
+  "services/Weather.qml": {
+    "section-order": 1
+  },
+  "services/WidgetData.qml": {
+    "missing-section-separator": 10,
+    "section-order": 41
   }
 }

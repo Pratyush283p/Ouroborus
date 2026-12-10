@@ -27,14 +27,7 @@ if [ ! -f "$MODEL" ] || [ ! -x "$WHISPER_BIN" ]; then
     exit 0
 fi
 
-# Ensure microphone mixer levels are calibrated (no rail-to-rail clipping distortion)
-if command -v amixer >/dev/null 2>&1; then
-    amixer -c 0 sset 'Front Mic Boost' 0 >/dev/null 2>&1 || true
-    amixer -c 0 sset 'Capture' 45 >/dev/null 2>&1 || true
-fi
-if command -v wpctl >/dev/null 2>&1; then
-    wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0 >/dev/null 2>&1 || true
-fi
+# Respect the user's microphone mute and capture levels.
 
 tmp_wav="/tmp/caelestia-stt-$$.wav"
 trap 'rm -f "$tmp_wav"' EXIT
