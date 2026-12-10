@@ -70,6 +70,7 @@ PROTECTED_FILES = {
     "services/DownloadTracker.qml",
     "scripts/caelestia-download-monitor.py",
     "scripts/companion",
+    "bin/ouroborus",
     "scripts/skwd-wall",
     "scripts/infinite-desktop-v2",
     "services/UpdateChecker.qml",

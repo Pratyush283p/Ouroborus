@@ -9,6 +9,14 @@ set -uo pipefail
 
 VERSION="1.0.0"
 SHELL_NAME="Ouroborus Shell"
+CLI_NAME="ouroborus"
+BRANDING_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/caelestia/shell-branding.json"
+if [[ -f "$BRANDING_FILE" ]] && command -v python3 >/dev/null 2>&1; then
+    _custom_name=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("displayName","") if d.get("enabled") else "")' "$BRANDING_FILE" 2>/dev/null || true)
+    _custom_cli=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("cliName","") if d.get("enabled") else "")' "$BRANDING_FILE" 2>/dev/null || true)
+    [[ -n "$_custom_name" ]] && SHELL_NAME="$_custom_name"
+    [[ -n "$_custom_cli" ]] && CLI_NAME="$_custom_cli"
+fi
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/caelestia"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/caelestia-shell"
 REPO_DIR="$DATA_DIR"
@@ -68,7 +76,7 @@ Utility:
   version            Show version and author information
   help               Show this help message
 
-For upstream Caelestia tools, you can also pass any standard subcommand.
+For upstream ${SHELL_NAME} tools, you can also pass any standard subcommand.
 EOF
 }
 
@@ -154,7 +162,7 @@ cmd_wallpaper() {
     if command -v caelestia >/dev/null 2>&1; then
         caelestia wallpaper "$@"
     else
-        echo -e "${RED}[✗] Caelestia wallpaper daemon not found.${RESET}"
+        echo -e "${RED}[✗] ${SHELL_NAME} wallpaper daemon not found.${RESET}"
     fi
 }
 
