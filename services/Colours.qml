@@ -104,42 +104,79 @@ Singleton {
         const strip = c => String(c || "").replace(/^#/, "");
         if (!skwd.primary || !skwd.surface)
             return;
+        const mixHex = (a, b, t) => {
+            const p = h => [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+            const [r1, g1, b1] = p(a);
+            const [r2, g2, b2] = p(b);
+            const h2 = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+            return h2(r1 + (r2 - r1) * t) + h2(g1 + (g2 - g1) * t) + h2(b1 + (b2 - b1) * t);
+        };
+        const bg = strip(skwd.background || skwd.surface);
         const surf = strip(skwd.surface);
-        const sc = strip(skwd.surfaceContainer);
+        const sc = strip(skwd.surfaceContainer || mixHex(surf, "ffffff", 0.05));
+        const pri = strip(skwd.primary);
+        const onPri = strip(skwd.primaryText || bg);
+        const ter = strip(skwd.tertiary || pri);
+        const sec = mixHex(pri, ter, 0.52);
+        const fg = strip(skwd.surfaceText || "e8e0e2");
+        const out = strip(skwd.outline || "9e8e8c");
+        const surfVar = strip(skwd.surfaceVariant || mixHex(surf, fg, 0.12));
         const mapped = {
             name: "dynamic",
             flavour: "default",
             mode: "dark",
             variant: "content",
             colours: {
-                background: strip(skwd.background || skwd.surface),
-                onBackground: strip(skwd.surfaceText),
+                background: bg,
+                onBackground: fg,
                 surface: surf,
+                surfaceDim: surf,
+                surfaceBright: mixHex(surf, fg, 0.16),
+                surfaceContainerLowest: mixHex(surf, "000000", 0.25),
+                surfaceContainerLow: mixHex(surf, fg, 0.03),
                 surfaceContainer: sc,
-                surfaceContainerHigh: strip(skwd.surfaceVariant),
-                surfaceVariant: strip(skwd.surfaceVariant),
-                onSurface: strip(skwd.surfaceText),
-                onSurfaceVariant: strip(skwd.outline),
-                outline: strip(skwd.outline),
-                outlineVariant: strip(skwd.surfaceVariant),
-                primary: strip(skwd.primary),
-                onPrimary: strip(skwd.primaryText),
-                primaryContainer: strip(skwd.surfaceVariant),
-                onPrimaryContainer: strip(skwd.primary),
-                secondary: strip(skwd.tertiary || skwd.primary),
-                secondaryContainer: strip(skwd.surfaceVariant),
-                onSecondaryContainer: strip(skwd.surfaceText),
-                tertiary: strip(skwd.tertiary || skwd.primary)
+                surfaceContainerHigh: mixHex(sc, fg, 0.06),
+                surfaceContainerHighest: mixHex(sc, fg, 0.11),
+                surfaceVariant: surfVar,
+                onSurface: fg,
+                onSurfaceVariant: out,
+                outline: out,
+                outlineVariant: surfVar,
+                inverseSurface: fg,
+                inverseOnSurface: surf,
+                surfaceTint: pri,
+                primary: pri,
+                primaryDim: mixHex(pri, surf, 0.15),
+                onPrimary: onPri,
+                primaryContainer: mixHex(surf, pri, 0.26),
+                onPrimaryContainer: pri,
+                inversePrimary: mixHex(pri, surf, 0.45),
+                primaryFixed: pri,
+                primaryFixedDim: mixHex(pri, surf, 0.18),
+                onPrimaryFixed: onPri,
+                onPrimaryFixedVariant: mixHex(pri, surf, 0.55),
+                secondary: sec,
+                secondaryDim: mixHex(sec, surf, 0.15),
+                onSecondary: onPri,
+                secondaryContainer: mixHex(surf, sec, 0.24),
+                onSecondaryContainer: sec,
+                secondaryFixed: sec,
+                secondaryFixedDim: mixHex(sec, surf, 0.18),
+                onSecondaryFixed: onPri,
+                onSecondaryFixedVariant: mixHex(sec, surf, 0.55),
+                tertiary: ter,
+                tertiaryDim: mixHex(ter, surf, 0.15),
+                onTertiary: onPri,
+                tertiaryContainer: mixHex(surf, ter, 0.24),
+                onTertiaryContainer: ter,
+                tertiaryFixed: ter,
+                tertiaryFixedDim: mixHex(ter, surf, 0.18),
+                onTertiaryFixed: onPri,
+                onTertiaryFixedVariant: mixHex(ter, surf, 0.55)
             }
         };
         const mappedJson = JSON.stringify(mapped);
         load(mappedJson, false);
-        const pri = strip(skwd.primary);
-        const ter = strip(skwd.tertiary || skwd.primary);
-        const out = strip(skwd.outline || "9e8e8c");
-        const surfVar = strip(skwd.surfaceVariant || out);
-        const bg = strip(skwd.background || surf);
-        const fg = strip(skwd.surfaceText || "e8e0e2");
         if (pri) {
             if (Hypr.usingLua) {
                 Hypr.extras.batchMessage([
