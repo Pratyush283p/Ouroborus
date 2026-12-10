@@ -191,7 +191,8 @@ Singleton {
             const seq = `\x1b]10;#${fg}\x07\x1b]11;#${bg}\x07\x1b]12;#${pri}\x07`
                 + `\x1b]4;0;#${bg}\x07\x1b]4;1;#${pri}\x07\x1b]4;2;#${ter}\x07\x1b]4;3;#${ter}\x07`
                 + `\x1b]4;4;#${pri}\x07\x1b]4;5;#${pri}\x07\x1b]4;6;#${ter}\x07\x1b]4;7;#${fg}\x07`
-                + `\x1b]4;8;#${out}\x07\x1b]4;12;#${pri}\x07\x1b]4;15;#${fg}\x07`;
+                + `\x1b]4;8;#${out}\x07\x1b]4;12;#${pri}\x07\x1b]4;15;#${fg}\x07`
+                + `\x1b]4;16;#${pri}\x07\x1b]4;17;#${sec}\x07\x1b]4;18;#${ter}\x07`;
             seqFile.setText(seq);
             Quickshell.execDetached([
                 "python3", "-c",
