@@ -37,6 +37,10 @@ Item {
     readonly property int align: Config.dashboard.align
 
     visible: offsetScale < 1
+    onVisibleChanged: {
+        if (!visible && typeof gc === "function")
+            Qt.callLater(gc);
+    }
     // Plain x/y bindings rather than anchors, which don't reset reliably when the edge changes live
     x: align === PanelAlign.Start ? 0 : align === PanelAlign.End ? parent.width - width : (parent.width - width) / 2
     y: atTop ? (-height - 5) * offsetScale : parent.height - height + (height + 5) * offsetScale

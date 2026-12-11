@@ -79,30 +79,32 @@ Singleton {
         }
     }
 
+    readonly property bool activeSampling: root.enabled && root.dashboardOpen
+
     ServiceRef {
-        service: root.enabled ? Cpu : null
+        service: root.activeSampling ? Cpu : null
     }
 
     ServiceRef {
-        service: root.enabled ? Gpu : null
+        service: root.activeSampling ? Gpu : null
     }
 
     ServiceRef {
-        service: root.enabled ? Memory : null
+        service: root.activeSampling ? Memory : null
     }
 
     ServiceRef {
-        service: root.enabled ? NetworkUsage : null
+        service: root.activeSampling ? NetworkUsage : null
     }
 
     Timer {
         id: sampleTimer
-        interval: root.dashboardOpen ? root.interval : Math.max(root.interval * 3, 3000)
-        running: root.enabled
+        interval: root.interval
+        running: root.activeSampling
         repeat: true
         onTriggered: {
             root.sample();
-            if (typeof gc === "function" && root.revision % 120 === 0)
+            if (typeof gc === "function" && root.revision % 60 === 0)
                 gc();
         }
     }

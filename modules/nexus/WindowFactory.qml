@@ -57,8 +57,11 @@ Singleton {
             surfaceFormat.opaque: false
 
             onVisibleChanged: {
-                if (!visible)
+                if (!visible) {
                     destroy();
+                    if (typeof gc === "function")
+                        Qt.callLater(gc);
+                }
             }
 
             implicitWidth: nexus.implicitWidth
