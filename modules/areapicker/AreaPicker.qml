@@ -31,6 +31,11 @@ Scope {
 
         function capture(path: string, screen: ShellScreen): void {
             preview.capture(path, screen);
+            Qt.callLater(root.closePicker);
+        }
+
+        function closePicker(): void {
+            root.activeAsync = false;
         }
 
         function openPicker(freeze: bool): void {

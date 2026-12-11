@@ -21,7 +21,7 @@ Item {
     property string clientTitle: ""
     property bool capturing: false
     property rect captureRect
-    readonly property bool showControls: !capturing && (!loader.freeze || (screencopy.item as ScreencopyView)?.hasContent === true)
+    readonly property bool showControls: !loader.closing && (!loader.freeze || (screencopy.item as ScreencopyView)?.hasContent === true)
 
     property real realBorderWidth: onClient ? (Hypr.options["general:border_size"] ?? 1) : 2
     property real realRounding: onClient ? (Hypr.options["decoration:rounding"] ?? 0) : 0
@@ -97,12 +97,15 @@ Item {
         SoundEffects.playCapture();
         const tmpfile = Qt.resolvedUrl(`/tmp/caelestia-picker-${Quickshell.processId}-${Date.now()}.png`);
         CUtils.saveItem(screencopy, tmpfile, captureRect, path => {
+            if (!path) {
+                root.loader.closePicker();
+                return;
+            }
             // NOTE(fork): the capture always goes to the clipboard, and the preview
             // (which outlives this window) offers the editor and clears the temporary
             // file once it is no longer needed.
             Quickshell.execDetached(["sh", "-c", "wl-copy --type image/png < " + path]);
             root.loader.capture(path, root.screen);
-            closeAnim.start();
         });
     }
 
@@ -116,6 +119,7 @@ Item {
 
         captureRect = Qt.rect(left, top, right - left, bottom - top);
         capturing = true;
+        loader.closing = true;
         if (loader.freeze)
             save();
         else
@@ -148,7 +152,7 @@ Item {
 
         anchors.fill: parent
         z: 1
-        enabled: root.showControls && !root.loader.closing
+        enabled: root.showControls
         hoverEnabled: true
         cursorShape: root.captureMode === "region" ? Qt.CrossCursor : (root.captureMode === "window" ? Qt.PointingHandCursor : Qt.ArrowCursor)
 
