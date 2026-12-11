@@ -95,7 +95,7 @@ PageBase {
     readonly property var defaults: ({
             bar: "left",
             dock: "center",
-            launcher: "bottom-center",
+            launcher: "left-center",
             dashboard: "top-center",
             notch: "top-center",
             osd: "right",
@@ -147,6 +147,7 @@ PageBase {
         case "dock":
             return DockState.positions;
         case "launcher":
+            return LauncherPlacement.positions;
         case "dashboard":
             return ["top-start", "top-center", "top-end", "bottom-start", "bottom-center", "bottom-end"];
         case "notch":
@@ -170,7 +171,7 @@ PageBase {
         case "dock":
             return DockState.position;
         case "launcher":
-            return `${edges[Config.launcher.edge] ?? "bottom"}-${aligns[Config.launcher.align] ?? "center"}`;
+            return LauncherPlacement.position;
         case "dashboard":
             return `${edges[Config.dashboard.edge] ?? "top"}-${aligns[Config.dashboard.align] ?? "center"}`;
         case "notch":
@@ -206,8 +207,7 @@ PageBase {
             DockState.setPosition(slot);
             break;
         case "launcher":
-            GlobalConfig.launcher.edge = edges.indexOf(parts[0]);
-            GlobalConfig.launcher.align = aligns.indexOf(parts[1]);
+            LauncherPlacement.setPosition(slot);
             break;
         case "dashboard":
             GlobalConfig.dashboard.edge = edges.indexOf(parts[0]);
@@ -322,6 +322,12 @@ PageBase {
         let x = r.x + m;
         let y = r.y + (r.h - sz.height) / 2;
 
+        if (id === "launcher") {
+            x = parts[0] === "left" ? r.x + m : r.x + r.w - sz.width - m;
+            y = parts[1] === "top" ? r.y + m : parts[1] === "bottom" ? r.y + r.h - sz.height - m : y;
+            return Qt.rect(x, y, sz.width, sz.height);
+        }
+
         if (parts.length === 1) {
             // Side panels: left or right, centred vertically (the tall ones fill the height). Ones sharing an
             // edge sit in columns, nearest the edge first, so none hides another.
@@ -423,6 +429,32 @@ PageBase {
                 isToggle: true
                 checked: root.editLayer === "desktop"
                 onClicked: root.editLayer = "desktop"
+            }
+        }
+
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            visible: root.editLayer === "shell"
+
+            StyledText {
+                text: Tr.tr("Launcher direction")
+                font: Tokens.font.label.medium
+            }
+
+            TextButton {
+                text: Tr.tr("→ Right")
+                type: TextButton.Tonal
+                isToggle: true
+                checked: !LauncherPlacement.fromRight
+                onClicked: LauncherPlacement.setPosition("left-" + LauncherPlacement.heightSlot)
+            }
+
+            TextButton {
+                text: Tr.tr("← Left")
+                type: TextButton.Tonal
+                isToggle: true
+                checked: LauncherPlacement.fromRight
+                onClicked: LauncherPlacement.setPosition("right-" + LauncherPlacement.heightSlot)
             }
         }
 

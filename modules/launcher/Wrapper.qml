@@ -2,9 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import Caelestia.Config
 import qs.components
-import qs.modules.launcher.services
+import qs.components.containers
+import qs.services
 
 Item {
     id: root
@@ -14,63 +16,52 @@ Item {
     required property var panels
 
     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
-
-    readonly property real maxHeight: {
-        let max = screen.height - Config.border.thickness * 2 + Tokens.padding.extraLarge;
-        if (screenState.dashboard)
-            max -= panels.dashboard.nonAnimHeight;
-        return max;
-    }
-
-    readonly property bool showingTree: content.item?.showingTree ?? true
-
+    readonly property bool atTop: LauncherPlacement.heightSlot === "top"
     property real offsetScale: shouldBeActive ? 0 : 1
 
-    // Which edge the launcher hangs from and where along it (config launcher.edge / launcher.align)
-    readonly property bool atTop: Config.launcher.edge === PanelEdge.Top
-    readonly property int align: Config.launcher.align
-
-    onShouldBeActiveChanged: {
-        if (shouldBeActive)
-            implicitHeight = Qt.binding(() => content.implicitHeight);
-        else
-            implicitHeight = implicitHeight; // Break binding during close anim
-    }
-
+    implicitWidth: panels.width
+    implicitHeight: panels.height
     visible: offsetScale < 1
-    onVisibleChanged: {
-        if (!visible && typeof gc === "function")
-            Qt.callLater(gc);
-    }
-    // Plain x/y bindings rather than anchors, which don't reset reliably when the edge changes live
-    x: showingTree ? 0 : align === PanelAlign.Start ? 0 : align === PanelAlign.End ? parent.width - width : (parent.width - width) / 2
-    y: showingTree ? 0 : atTop ? (-height - 5) * offsetScale : parent.height - height + (height + 5) * offsetScale
-    implicitHeight: showingTree ? panels.height : content.implicitHeight
-    implicitWidth: showingTree ? panels.width : (content.implicitWidth || 630) // Hard coded fallback for first open
     opacity: 1 - offsetScale
-
-    Component.onCompleted: Qt.callLater(() => Apps) // Load apps on init
 
     Behavior on offsetScale {
         Anim {}
     }
 
-    Loader {
-        id: content
+    StyledWindow {
+        screen: root.screen
+        name: "app-trie"
+        visible: root.visible
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: root.shouldBeActive ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        anchors.top: true
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
 
-        x: root.showingTree ? 0 : (parent.width - width) / 2
-        // Flush with the wrapper's inner edge: the panel's far side from the screen edge it hangs from
-        y: root.showingTree ? 0 : (root.atTop ? parent.height - height : 0)
-        width: root.showingTree ? parent.width : implicitWidth
-        height: root.showingTree ? parent.height : implicitHeight
+        Rectangle {
+            anchors.fill: parent
+            color: "#0c0e16"
+            opacity: 0.46 * (1 - root.offsetScale)
+        }
 
-        active: root.shouldBeActive || root.visible
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.screenState.launcher = false
+        }
 
-        sourceComponent: Content {
-            screenState: root.screenState
-            panels: root.panels
-            maxHeight: root.maxHeight
-            flipped: root.atTop
+        Loader {
+            anchors.fill: parent
+            anchors.leftMargin: root.panels.bar.insetLeft
+            anchors.rightMargin: root.panels.bar.insetRight
+            anchors.topMargin: root.panels.bar.insetTop
+            anchors.bottomMargin: root.panels.bar.insetBottom
+            opacity: 1 - root.offsetScale
+            active: root.shouldBeActive || root.visible
+            sourceComponent: LauncherTrie {
+                screenState: root.screenState
+            }
         }
     }
 }

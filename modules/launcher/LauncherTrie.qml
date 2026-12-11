@@ -81,7 +81,7 @@ TrieStage {
 
     // (All read `walked` itself: bindings on it can lag inside its own
     // change handler, where the tree is rebuilt.)
-    readonly property real seedX: freeL + 72
+    readonly property real seedX: freeL + 16
 
     readonly property real step: Math.min(30, freeW * 0.2 / Math.max(1, walked.typed.length))
 
@@ -120,6 +120,10 @@ TrieStage {
 
     onWalkedChanged: rebuild()
     onFreeHChanged: rebuild()
+    onCyChanged: {
+        if (tree)
+            relayout(false);
+    }
     Component.onCompleted: rebuild()
 
     function rebuild() {
@@ -130,7 +134,7 @@ TrieStage {
         dead = w.matched < w.typed.length || v.rows === 0;
         tree = v;
         if (dead) {
-            const found = w.typed.trim().length > 0 ? Apps.search(settledQuery).map(adapt).slice(0, 12) : [];
+            const found = w.typed.trim().length > 0 ? root.fallback().slice(0, 12) : [];
             grafts = found.map(a => ({
                         kind: "leaf",
                         key: "G" + a.id,
@@ -150,6 +154,10 @@ TrieStage {
     function defaultSel(nodes) {
         if (dead)
             return grafts.length > 0 ? grafts[0].key : "";
+        if (!commands && query.length === 0) {
+            const firstApp = nodes.find(node => node.kind === "leaf");
+            return firstApp?.key ?? nodes[0]?.key ?? "";
+        }
         const best = tree.best;
         if (nodes.some(n => n.key === "L" + best))
             return "L" + best;
@@ -440,7 +448,7 @@ TrieStage {
         }
 
         // What the tree holds below where the query stands, top left.
-        Text {
+        ReadableText {
             id: meta
 
             x: root.freeL + 40
@@ -454,7 +462,7 @@ TrieStage {
         }
 
         // Before anything's typed, what to do.
-        Text {
+        ReadableText {
             x: meta.x
             y: meta.y + meta.height + 8
             visible: root.typed.length === 0
@@ -487,7 +495,7 @@ TrieStage {
                     color: knot.alive ? root.accent : root.danger
                 }
 
-                Text {
+                ReadableText {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: -height - 6
                     text: knot.modelData === " " ? "␣" : knot.modelData
@@ -534,7 +542,7 @@ TrieStage {
         }
 
         // Off the tree with nothing near.
-        Text {
+        ReadableText {
             visible: root.dead && root.grafts.length === 0 && root.typed.length > 0
             x: root.tipX + 30
             y: root.tipY - height / 2
@@ -566,5 +574,14 @@ TrieStage {
         for (const d of list)
             n += d.ids.length;
         return n;
+    }
+
+    component ReadableText: Text {
+        id: readable
+
+        transform: Scale {
+            origin.x: readable.width / 2
+            xScale: root.mirrored ? -1 : 1
+        }
     }
 }

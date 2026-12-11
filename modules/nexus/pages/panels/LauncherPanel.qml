@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components.controls
+import qs.services
 import qs.modules.nexus
 import qs.modules.launcher.services
 import qs.modules.nexus.common
@@ -12,16 +13,14 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
-    readonly property list<string> alignNames: [
-        Tr.trCtx("Left", "panel alignment"),
-        Tr.trCtx("Centre", "panel alignment"),
-        Tr.trCtx("Right", "panel alignment")
-    ]
-
-    readonly property list<string> edgeNames: [
-        Tr.trCtx("Top", "panel edge"),
-        Tr.trCtx("Bottom", "panel edge")
-    ]
+    readonly property var positionNames: ({
+        "left-top": Tr.tr("Upper left"),
+        "left-center": Tr.tr("Middle left"),
+        "left-bottom": Tr.tr("Lower left"),
+        "right-top": Tr.tr("Upper right"),
+        "right-center": Tr.tr("Middle right"),
+        "right-bottom": Tr.tr("Lower right")
+    })
 
     // The AI services Ai.qml can ask, offered in the order it lists them so the
     // stored provider id is all the rest of the shell has to know. The entries are
@@ -98,7 +97,7 @@ PageBase {
             last: true
             icon: "dashboard_customize"
             text: Tr.tr("Screen position")
-            subtext: Tr.tr("Currently %1 — change it, and everything else's position, in Layout").arg(`${root.edgeNames[Config.launcher.edge] ?? root.edgeNames[0]} · ${root.alignNames[Config.launcher.align] ?? root.alignNames[0]}`)
+            subtext: Tr.tr("%1 · change position and direction in Layout").arg(root.positionNames[LauncherPlacement.position])
             onClicked: root.nState.currentPageIdx = PageRegistry.indexOfKey("layout")
         }
 

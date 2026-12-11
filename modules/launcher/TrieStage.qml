@@ -1,22 +1,31 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
+import Caelestia
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.components.controls
 import qs.services
+import qs.utils
 import qs.modules.launcher.services
 
 Item {
     id: root
 
-    required property SearchBar search
     required property ScreenState screenState
     default property alias content: scene.data
 
-    readonly property var entries: Apps.search("").map(adapt)
-    readonly property string query: search.text
+    readonly property string prefix: GlobalConfig.launcher.actionPrefix
+    readonly property string query: field.text
+    readonly property bool commands: query.startsWith(prefix)
+    readonly property string actionQuery: commands ? query.slice(prefix.length) : ""
+    readonly property string command: actionQuery.split(" ")[0].toLowerCase()
+    readonly property string argument: actionQuery.slice(command.length).trim()
+    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme)$/.test(command) && actionQuery.includes(" ")
+    readonly property var commandContext: ({ screenState, search: field })
+    readonly property var entries: commands ? commandEntries() : Apps.search("").map(adapt)
     property string settledQuery: ""
     property int debounce: 70
     property string hints
@@ -24,12 +33,14 @@ Item {
     property var wheelHandler
     property real shown: 0
     property bool launching
-    readonly property real freeL: 12
-    readonly property real freeT: 0
-    readonly property real freeW: width - 24
-    readonly property real freeH: height
-    readonly property real cy: height / 2
-    readonly property string themeId: "terminal"
+    property string evaluatedQuery
+    readonly property bool mirrored: LauncherPlacement.fromRight
+    readonly property real freeW: Math.max(1, Math.min(width - 40, 1200))
+    readonly property real freeL: 8
+    readonly property real freeT: 20
+    readonly property real freeH: height - 42
+    readonly property real cy: height * ({ top: 0.30, center: 0.50, bottom: 0.70 })[LauncherPlacement.heightSlot]
+    readonly property string themeId: "zen"
     readonly property color light: "#f8f5ff"
     readonly property color accent: Colours.palette.m3primary
     readonly property color accent2: Colours.palette.m3secondary
@@ -49,6 +60,96 @@ Item {
         };
     }
 
+    function asCommand(entry: var, index: int): var {
+        return {
+            id: "command-" + index + "-" + entry.name,
+            name: entry.name,
+            icon: entry.icon ?? "system-run",
+            comment: entry.desc ?? "",
+            keywords: entry.command ?? [],
+            actions: [],
+            terminal: false,
+            commandIcon: true,
+            run: () => entry.onClicked(commandContext)
+        };
+    }
+
+    function commandEntries(): var {
+        if (!expandedCommand) {
+            const actions = Actions.query(prefix);
+            return actions.filter((action, index) => actions.findIndex(other => other.name === action.name) === index).map(asCommand);
+        }
+        const result = (name, desc, run) => [{ id: "result-" + command, name, comment: desc, icon: "functions", actions: [], terminal: false, commandIcon: true, run }];
+        switch (command) {
+        case "calc":
+            return result(Qalculator.result || Tr.tr("Calculator"), Tr.tr("Copy result"), () => {
+                if (Qalculator.rawResult) {
+                    Quickshell.execDetached(["wl-copy", Qalculator.rawResult]);
+                    screenState.launcher = false;
+                }
+            });
+        case "b":
+            return result(Tr.tr("Open in browser"), argument, () => {
+                const url = Browser.urlFor(argument);
+                if (url) {
+                    Browser.open(url);
+                    screenState.launcher = false;
+                }
+            });
+        case "ai":
+            if (!GlobalConfig.launcher.enableAiSearch)
+                return [];
+            return result(Tr.tr("AI search"), Ai.answer || Ai.errorText || Tr.tr("Waiting for an answer"), () => {
+                if (Ai.answer && !Ai.errorText) {
+                    Quickshell.execDetached(["wl-copy", Ai.answer]);
+                    screenState.launcher = false;
+                }
+            });
+        case "gpu":
+            return Supergfxctl.modeData.map(asCommand);
+        case "ssh":
+            SSH.hostRevision;
+            return SSH.search(query).map(asCommand);
+        case "scheme":
+            return LauncherSchemes.query(query).map(asCommand);
+        case "variant":
+            return M3Variants.query(query).map(asCommand);
+        default:
+            return LockThemes.query(argument).map((entry, index) => asCommand({
+                name: entry.name || entry.id, desc: entry.description, icon: "preferences-desktop-screensaver",
+                onClicked: () => {
+                    LockThemes.applyTheme(entry.id);
+                    screenState.launcher = false;
+                }
+            }, index));
+        }
+    }
+
+    function fallback(): var {
+        return commands ? (expandedCommand ? entries : Actions.query(query).map(asCommand)) : Apps.search(query).map(adapt);
+    }
+
+    function applyQuery(): void {
+        settledQuery = commands ? (expandedCommand ? "" : actionQuery) : query;
+        if (evaluatedQuery === query)
+            return;
+        evaluatedQuery = query;
+        if (expandedCommand && command === "calc" && argument)
+            Qalculator.evalAsync(argument);
+        else if (expandedCommand && command === "ai" && GlobalConfig.launcher.enableAiSearch)
+            Ai.setQuery(argument);
+    }
+
+    function acceptRequest(): void {
+        const request = screenState.launcherSearchRequest;
+        if (request === "")
+            return;
+        screenState.launcherSearchRequest = "";
+        field.text = request;
+        field.cursorPosition = request.length;
+        applyQuery();
+    }
+
     function label(text: string): string {
         return text;
     }
@@ -60,19 +161,23 @@ Item {
         case "launcherEmpty":
             return Tr.tr("No matching apps");
         default:
-            return Tr.tr("Apps");
+            return commands ? Tr.tr("Commands") : Tr.tr("Apps");
         }
     }
 
     function setQuery(text: string): void {
-        search.text = text;
-        search.cursorPosition = text.length;
-        settledQuery = text;
+        field.text = commands ? prefix + text : text;
+        field.cursorPosition = field.text.length;
+        applyQuery();
     }
 
     function launch(app: var, action: var): void {
         if (!app || launching)
             return;
+        if (app.run) {
+            app.run();
+            return;
+        }
         launching = true;
         if (action)
             action.execute();
@@ -84,21 +189,65 @@ Item {
     function handleKey(event: var): bool {
         if (!keyHandler)
             return false;
-        settledQuery = query;
+        applyQuery();
         return keyHandler(event);
     }
 
-    onQueryChanged: settle.restart()
+    onQueryChanged: {
+        if (query === prefix + "wallpaper ") {
+            screenState.launcher = false;
+            Quickshell.execDetached([Paths.home + "/.local/bin/skwd-wall-v2"]);
+        }
+        settle.restart();
+    }
+
+    onCommandChanged: {
+        if (command === "gpu")
+            Supergfxctl.reload();
+        else if (command === "ssh")
+            SSH.reload();
+        else if (command === "scheme" || command === "variant")
+            LauncherSchemes.reload();
+    }
+
     Component.onCompleted: {
-        settledQuery = query;
+        field.forceActiveFocus();
+        acceptRequest();
+        applyQuery();
         shown = 1;
+    }
+
+    Connections {
+        function onLauncherSearchRequestChanged(): void {
+            root.acceptRequest();
+        }
+
+        target: root.screenState
+    }
+
+    TextInput {
+        id: field
+
+        width: 1
+        height: 1
+        opacity: 0
+        focus: true
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape) {
+                root.screenState.launcher = false;
+                event.accepted = true;
+            } else if (root.handleKey(event)) {
+                event.accepted = true;
+            }
+        }
     }
 
     Timer {
         id: settle
 
         interval: root.debounce
-        onTriggered: root.settledQuery = root.query
+        onTriggered: root.applyQuery()
     }
 
     Behavior on shown {
@@ -119,16 +268,21 @@ Item {
 
         anchors.fill: parent
         clip: true
+        transform: Scale {
+            origin.x: scene.width / 2
+            xScale: root.mirrored ? -1 : 1
+        }
     }
 
     // The reference stage puts navigation hints along the lower edge.
     Text {
-        x: root.freeL + 40
+        x: root.mirrored ? root.width - width - 40 : root.freeL + 40
         y: root.height - height - 24
         width: root.freeW - 80
         opacity: root.shown
         text: root.hints
         elide: Text.ElideRight
+        horizontalAlignment: root.mirrored ? Text.AlignRight : Text.AlignLeft
         font.family: root.monoFont
         font.pixelSize: 12
         font.letterSpacing: 1

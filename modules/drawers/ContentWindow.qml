@@ -49,8 +49,6 @@ StyledWindow {
 
     readonly property real dashboardShift: shiftFor(panels.dashboard, panels.dashboard.atTop)
 
-    readonly property real launcherShift: shiftFor(panels.launcher, panels.launcher.atTop)
-
     readonly property real notchShift: shiftFor(panels.notch, true)
 
     property real fsTransitionProg: hasFullscreen ? 1 : 0
@@ -96,7 +94,7 @@ StyledWindow {
     // the keyboard while any is up. So
     // does the timer panel, which has a field whether or not a tab is up behind it, and an empty
     // notification dock, where space starts the dino game
-    WlrLayershell.keyboardFocus: screenState.launcher || screenState.session || screenState.dashboard || (screenState.sidebar && (screenState.notifPopoutTabKey !== "notifications" || screenState.timerPane || screenState.dinoGame || Notifs.list.every(n => n.closed))) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: screenState.session || screenState.dashboard || (screenState.sidebar && (screenState.notifPopoutTabKey !== "notifications" || screenState.timerPane || screenState.dinoGame || Notifs.list.every(n => n.closed))) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     mask: hasFullscreen ? emptyRegion : regions
 
@@ -161,7 +159,7 @@ StyledWindow {
         active: {
             const s = root.screenState;
             const conf = root.contentItem.Config;
-            if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled))
+            if ((s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled))
                 return true;
             if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
                 return true;
@@ -171,9 +169,6 @@ StyledWindow {
         }
         windows: [root]
         onCleared: {
-            if (root.screenState.launcher)
-                ShellState.lastLauncherClearedAt = Date.now();
-            root.screenState.launcher = false;
             root.screenState.session = false;
             root.screenState.sidebar = false;
             root.screenState.dashboard = false;
@@ -306,15 +301,6 @@ StyledWindow {
         }
 
         PanelBg {
-            id: launcherBg
-
-            panel: panels.launcher
-            implicitWidth: panels.launcher.showingTree ? 0 : panels.launcher.width
-            deformAmount: panels.launcher.showingTree ? 0 : 0.1
-            y: panels.launcher.y + bar.insetTop + root.launcherShift
-        }
-
-        PanelBg {
             id: sessionBg
 
             panel: panels.sessionWrapper
@@ -390,13 +376,6 @@ StyledWindow {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        visible: opacity > 0
-        color: "#0c0e16"
-        opacity: panels.launcher.showingTree ? 0.72 * (1 - panels.launcher.offsetScale) : 0
-    }
-
     Interactions {
         id: interactions
 
@@ -425,14 +404,6 @@ StyledWindow {
                 },
                 Translate {
                     y: root.dashboardShift
-                }
-            ]
-            launcher.transform: [
-                Matrix4x4 {
-                    matrix: launcherBg.deformMatrix
-                },
-                Translate {
-                    y: root.launcherShift
                 }
             ]
             notch.morph: root.notchMorph

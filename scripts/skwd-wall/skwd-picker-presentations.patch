@@ -11,7 +11,7 @@ index b3fa009..0edba82 100644
 +settings-selector-mode-fan = Radial fan
 +settings-selector-mode-carousel = Ring carousel
 diff --git a/shaders/item.wgsl b/shaders/item.wgsl
-index c5ef857..e3761f6 100644
+index c5ef857..d2bd967 100644
 --- a/shaders/item.wgsl
 +++ b/shaders/item.wgsl
 @@ -55,6 +55,8 @@ const BACKFACE: u32 = 32768u;
@@ -19,7 +19,7 @@ index c5ef857..e3761f6 100644
  const UNFRAMED_RECT: u32 = 131072u;
  const CHAMFER: u32 = 262144u;
 +const FAN_WEDGE: u32 = 524288u;
-+const SWATCH_CARD: u32 = 1048576u;
++const DECK_THUMBNAIL: u32 = 1048576u;
  
  @vertex
  fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
@@ -44,49 +44,33 @@ index c5ef857..e3761f6 100644
      if ((in.misc.w & 64u) == 64u) {
          let blur = max(border_w, 1.0);
          let he = max(in.half_ext - vec2(blur * 0.8), vec2(1.0));
-@@ -586,11 +602,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+@@ -585,9 +601,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+         return vec4(rgbo * op * vf2, ao * op * vf2);
      }
      var base = in.fill;
++    let deck = (in.misc.w & DECK_THUMBNAIL) != 0u;
++    // Inset by the same fraction on both axes so the image retains its aspect ratio.
++    let inset = select(0.0, 0.025 * in.flip.z, deck);
++    let art_ext = max(in.half_ext * (1.0 - 2.0 * inset), vec2(1.0));
      if (in.misc.x > 0u) {
--        let norm = clamp(
-+        var norm = clamp(
-             card_p / (2.0 * in.half_ext) + vec2(0.5),
+         let norm = clamp(
+-            card_p / (2.0 * in.half_ext) + vec2(0.5),
++            card_p / (2.0 * art_ext) + vec2(0.5),
              vec2(0.0),
              vec2(1.0),
          );
-+        if ((in.misc.w & SWATCH_CARD) != 0u && in.flip.z > 0.001) {
-+            let pad_x = 9.0 / 212.0;
-+            let pad_t = 9.0 / 292.0;
-+            let thumb_b = 130.0 / 292.0;
-+            let t_norm = clamp(
-+                (norm - vec2(pad_x, pad_t)) / vec2(1.0 - 2.0 * pad_x, thumb_b - pad_t),
-+                vec2(0.0),
-+                vec2(1.0),
-+            );
-+            norm = mix(norm, t_norm, in.flip.z);
-+        }
-         let blur = in.flip.w;
-         let ca = select(0.0, in.flip.y, in.flip.x < 0.001);
-         var rgb: vec3<f32>;
-@@ -631,6 +658,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+@@ -631,6 +651,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
      if (flip_p > 0.001 && in.misc.x > 0u) {
          base = vec4(flip_color(in, clamp(flip_p, 0.0, 1.0)), base.a);
      }
-+    if ((in.misc.w & SWATCH_CARD) != 0u && in.misc.x > 0u) {
-+        let norm = card_p / (2.0 * in.half_ext) + vec2(0.5);
-+        let pad_x = 9.0 / 212.0 * in.half_ext.x * 2.0;
-+        let pad_t = 9.0 / 292.0 * in.half_ext.y * 2.0;
-+        let thumb_w = in.half_ext.x * 2.0 - pad_x * 2.0;
-+        let thumb_h = (121.0 / 292.0) * in.half_ext.y * 2.0;
-+        let tp = vec2(norm.x * in.half_ext.x * 2.0 - (pad_x + thumb_w * 0.5), norm.y * in.half_ext.y * 2.0 - (pad_t + thumb_h * 0.5));
-+        let tr = 10.0 / 212.0 * in.half_ext.x * 2.0;
-+        let td = sd_card(tp, vec2(thumb_w * 0.5, thumb_h * 0.5), vec4(tr), 0.0, 0.0, 0u);
-+        let t_grad = max(length(vec2(dpdx(td), dpdy(td))), 0.0001);
-+        let inside_thumb = clamp(0.5 - td / t_grad, 0.0, 1.0);
++    let art_edge = max(abs(card_p.x) - art_ext.x, abs(card_p.y) - art_ext.y);
++    let art_grad = max(length(vec2(dpdx(art_edge), dpdy(art_edge))), 0.0001);
++    if (deck && in.misc.x > 0u) {
++        let norm = card_p / (2.0 * art_ext) + vec2(0.5);
 +        let shine = max(0.0, 1.0 - abs(norm.x + norm.y * 0.22 - in.shape.w) / 0.24);
-+        base = vec4(mix(base.rgb, vec3(1.0), shine * 0.26 * in.flip.z * inside_thumb), base.a);
-+        let card_mask = (1.0 - inside_thumb) * in.flip.z;
-+        base = vec4(mix(base.rgb, in.fill.rgb, card_mask), base.a);
++        let inside = select(1.0, clamp(0.5 - art_edge / art_grad, 0.0, 1.0), inset > 0.0);
++        let picture = mix(base.rgb, vec3(1.0), shine * 0.26 * in.flip.z);
++        base = vec4(mix(in.fill.rgb, picture, inside), base.a);
 +    }
      base = vec4(mix(base.rgb, in.tint.rgb, in.tint.a), base.a);
  
@@ -290,7 +274,7 @@ index 8ccdf98..7ec17ee 100644
          }
      }
 diff --git a/src/app/scene/core/render_model.rs b/src/app/scene/core/render_model.rs
-index 6bbf6d0..195cd8c 100644
+index 6bbf6d0..998f2e6 100644
 --- a/src/app/scene/core/render_model.rs
 +++ b/src/app/scene/core/render_model.rs
 @@ -51,7 +51,7 @@ impl SceneCore {
@@ -302,16 +286,6 @@ index 6bbf6d0..195cd8c 100644
              Mode::Grid => {
                  let clip = self.rebuild_grid(&mut ctx, &mut sinks, entrance);
                  (clip.map(from_edges), clip)
-@@ -207,7 +207,8 @@ impl SceneCore {
-         }
-         if mode > 0 {
-             let fade = self.card.fades.get(&store_idx).map_or(1.0, |spr| spr.x);
--            let (co, cs) = layout::cover_crop(rect[2] * 2.0, rect[3] * 2.0, THUMB_W, THUMB_H);
-+            let crop_w = if self.mode == Mode::Deck { rect[3] * 2.0 * (194.0 / 121.0) } else { rect[2] * 2.0 };
-+            let (co, cs) = layout::cover_crop(crop_w, rect[3] * 2.0, THUMB_W, THUMB_H);
-             inst.misc = [mode, layer, 0, inst.misc[INSTANCE_FLAGS] & CHAMFER];
-             inst.uv = [uv_o[0], uv_o[1], uv_s[0], uv_s[1]];
-             inst.crop = [co[0], co[1], cs[0], cs[1]];
 diff --git a/src/app/scene/core/selection.rs b/src/app/scene/core/selection.rs
 index 28a3cf0..d4df2c5 100644
 --- a/src/app/scene/core/selection.rs
@@ -335,7 +309,7 @@ index 28a3cf0..d4df2c5 100644
          self.motion.needs_frame = true;
      }
 diff --git a/src/app/scene/core/view_collection.rs b/src/app/scene/core/view_collection.rs
-index b958a9c..63db03c 100644
+index b958a9c..7ae379b 100644
 --- a/src/app/scene/core/view_collection.rs
 +++ b/src/app/scene/core/view_collection.rs
 @@ -1,7 +1,7 @@
@@ -547,16 +521,13 @@ index b958a9c..63db03c 100644
              let accent = ctx.palette.primary;
              body.border = if idx == self.current {
                  [accent.r, accent.g, accent.b, 0.85 * (1.0 - open)]
-@@ -159,9 +259,67 @@ impl SceneCore {
+@@ -159,9 +259,64 @@ impl SceneCore {
              hit.hw = hit_hw;
              hit.hh = hit_hh;
              hit.quad = Some(quad.pts.map(|p| [p[0], p[1]]));
 +            if self.mode == Mode::Deck {
 +                body.misc[3] |= 1_048_576;
-+                let hue = item.hue.rem_euclid(360) as f32;
-+                let sat = 0.24 + 0.25 * (item.sat as f32 / 100.0).clamp(0.0, 1.0);
-+                let surf = crate::app::view::presentation_labels::deck_surface_rgb(hue, sat);
-+                body.fill = [surf[0], surf[1], surf[2], 1.0];
++                body.fill = [0.025, 0.028, 0.034, 0.96];
 +                let u = (self.viewport.1 / 1200.0).min(self.viewport.0 / 1920.0).max(0.6);
 +                let card_fade = phase(deck_elapsed, 2170.0, 320.0);
 +                body.flip[2] = if selected { (1.0 - card_fade).powi(2) } else { 1.0 };
@@ -615,7 +586,7 @@ index b958a9c..63db03c 100644
          let [front, back] = [-radius, radius].map(|distance| {
              let (quad, _, _) = collection_quad(
                  self.viewport.1,
-@@ -172,6 +330,7 @@ impl SceneCore {
+@@ -172,6 +327,7 @@ impl SceneCore {
                  false,
                  FALLBACK_ASPECT,
                  self.xp.collection,
@@ -623,7 +594,7 @@ index b958a9c..63db03c 100644
              );
              let [cx, cy, hw, hh] = quad.bounds();
              Rectangle { x: cx - hw, y: cy - hh, width: 2.0 * hw, height: 2.0 * hh }
-@@ -180,6 +339,32 @@ impl SceneCore {
+@@ -180,6 +336,32 @@ impl SceneCore {
      }
  }
  
@@ -641,12 +612,12 @@ index b958a9c..63db03c 100644
 +    let rise = if selected { cubic_in_out(phase(elapsed, 0.0, 1250.0)) } else { 0.0 };
 +    let bloom = if selected { cubic_in_out(phase(elapsed, 2170.0, 1000.0)) } else { 0.0 };
 +    let retreat = if selected { 0.0 } else { phase(elapsed, 0.0, 560.0).powi(3) };
-+    let mid_scale = (h * 0.48 / (292.0 * u)).clamp(1.35, 2.3);
++    let mid_scale = (h * 0.40 / (145.0 * u)).clamp(1.35, 2.3);
 +    let stage_scale = lerp(scale, mid_scale, rise);
 +    let x = lerp(center + lift * theta.sin(), w * 0.5, rise);
-+    let y = lerp(h + 1595.0 * u - lift * theta.cos(), h * 0.5, rise) + retreat * 400.0 * u;
++    let y = lerp(h + 1668.0 * u - lift * theta.cos(), h * 0.5, rise) + retreat * 400.0 * u;
 +    let hw = lerp(212.0 * u * stage_scale, w, bloom) * 0.5;
-+    let hh = lerp(292.0 * u * stage_scale, h, bloom) * 0.5;
++    let hh = lerp(145.0 * u * stage_scale, h, bloom) * 0.5;
 +    let camera = Camera { d: h * 2.0, origin: [x, y], shift: [0.0, 0.0] };
 +    let turn = Mat4::from_rotation_z(theta * (1.0 - rise));
 +    let quad = hand::project_quad(&camera, &turn, &hand::card_corners(hw, hh, PAD, PAD));
@@ -656,7 +627,7 @@ index b958a9c..63db03c 100644
  fn collection_quad(
      vh: f32,
      available_w: f32,
-@@ -189,8 +374,32 @@ fn collection_quad(
+@@ -189,8 +371,32 @@ fn collection_quad(
      selected: bool,
      aspect: f32,
      params: crate::frontend::scene::layout::CollectionParams,
@@ -862,11 +833,11 @@ index 46f225f..7acc585 100644
 +pub(crate) mod presentation_labels;
 diff --git a/src/app/view/presentation_labels.rs b/src/app/view/presentation_labels.rs
 new file mode 100644
-index 0000000..5eb2929
+index 0000000..2bae72b
 --- /dev/null
 +++ b/src/app/view/presentation_labels.rs
-@@ -0,0 +1,221 @@
-+use iced::widget::{Space, canvas, column, row, text};
+@@ -0,0 +1,36 @@
++use iced::widget::{Space, column, row, text};
 +use iced::{Alignment, Element, Font, Length};
 +
 +use crate::app::{App, Message};
@@ -874,9 +845,6 @@ index 0000000..5eb2929
 +
 +pub(super) fn layer(app: &App) -> Option<Element<'_, Message>> {
 +    let mode = app.scene.mode;
-+    if mode == Mode::Deck {
-+        return Some(iced::widget::canvas(DeckLabels(app)).width(Length::Fill).height(Length::Fill).into());
-+    }
 +    if mode != Mode::Fan || app.scene.collection_open_for(app.scene.current) {
 +        return None;
 +    }
@@ -904,188 +872,6 @@ index 0000000..5eb2929
 +        place(column![label(name, 19.0), label(details, 11.0)].spacing(8.0 * u).into(),
 +            50.0 * u, h - 96.0 * u)
 +    ].into())
-+}
-+
-+
-+pub(crate) fn deck_surface_rgb(hue: f32, saturation: f32) -> [f32; 3] {
-+    let rgb = rgb_swatch(hue, (saturation * 0.24).clamp(0.05, 0.22), 0.19);
-+    [rgb[0] as f32 / 255.0, rgb[1] as f32 / 255.0, rgb[2] as f32 / 255.0]
-+}
-+
-+// The paint-chip face follows each card's projected pose, including its rotation.
-+struct DeckLabels<'a>(&'a App);
-+
-+impl canvas::Program<Message> for DeckLabels<'_> {
-+    type State = ();
-+
-+    fn draw(&self, _: &(), renderer: &iced::Renderer, _: &iced::Theme, bounds: iced::Rectangle,
-+        _: iced::mouse::Cursor) -> Vec<canvas::Geometry>
-+    {
-+        use iced::{Color, Point, Vector};
-+        let app = self.0;
-+        let mut frame = canvas::Frame::new(renderer, bounds.size());
-+        let catalog = app.library_session.library.catalog();
-+        let hits = &app.scene.render.hits;
-+        let elapsed = app.scene.presentation_started.map_or(
-+            if app.scene.collection_open_for(app.scene.current) { 3170.0 } else { 0.0 },
-+            |start| start.elapsed().as_secs_f32() * 1000.0,
-+        );
-+        for (rank, hit) in hits.iter().enumerate().rev() {
-+            let opacity = if hit.index == app.scene.current {
-+                (1.0 - ((elapsed - 2170.0) / 320.0).clamp(0.0, 1.0_f32)).powi(2)
-+            } else {
-+                1.0 - (elapsed / 560.0).clamp(0.0, 1.0_f32).powi(3)
-+            };
-+            if opacity < 0.015 { continue; }
-+            let fade = |color: Color| Color { a: color.a * opacity, ..color };
-+            let Some([tl, tr, _, bl]) = hit.quad else { continue };
-+            let Some(item) = app.library_session.filtered.get(hit.index)
-+                .and_then(|index| catalog.items.get(*index as usize)) else { continue };
-+            let width = (tr[0] - tl[0]).hypot(tr[1] - tl[1]);
-+            let height = (bl[0] - tl[0]).hypot(bl[1] - tl[1]);
-+            let angle = (tr[1] - tl[1]).atan2(tr[0] - tl[0]);
-+            if width < 28.0 || height < 28.0 { continue; }
-+            let bottom = tl[1].max(tr[1]) + height * 0.46 * angle.cos();
-+            if bottom > bounds.height + 24.0 { continue; }
-+            let scale = width / 212.0;
-+            let visible = |y: f32| {
-+                let mut left = 0.0_f32;
-+                let mut right = width;
-+                let (sin, cos) = angle.sin_cos();
-+                for front in &hits[..rank] {
-+                    let Some(quad) = front.quad else { continue };
-+                    if (front.cx - hit.cx).abs() > width * 1.4 { continue; }
-+                    let points = quad.map(|p| {
-+                        let dx = p[0] - tl[0];
-+                        let dy = p[1] - tl[1];
-+                        [dx * cos + dy * sin, dy * cos - dx * sin]
-+                    });
-+                    let mut minimum = f32::INFINITY;
-+                    let mut maximum = f32::NEG_INFINITY;
-+                    for (a, b) in points.into_iter().zip(points.into_iter().cycle().skip(1)) {
-+                        if (a[1] <= y && y < b[1]) || (b[1] <= y && y < a[1]) {
-+                            let x = a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
-+                            minimum = minimum.min(x);
-+                            maximum = maximum.max(x);
-+                        }
-+                    }
-+                    if minimum < right && maximum > left {
-+                        if front.cx >= hit.cx { right = right.min(minimum); }
-+                        else { left = left.max(maximum); }
-+                    }
-+                }
-+                (left, right)
-+            };
-+            let hue = item.hue.rem_euclid(360) as f32;
-+            let saturation = 0.24 + 0.25 * (item.sat as f32 / 100.0).clamp(0.0, 1.0);
-+            let palette = [
-+                ("PRIMARY", hue, saturation, 0.80),
-+                ("SECONDARY", hue + 12.0, saturation * 0.47, 0.81),
-+                ("TERTIARY", hue + 54.0, saturation * 0.52, 0.85),
-+                ("CONTAINER", hue, saturation + 0.15, 0.28),
-+                ("SURFACE", hue, saturation * 0.27, 0.24),
-+            ];
-+            frame.with_save(|frame| {
-+                frame.translate(Vector::new(tl[0], tl[1]));
-+                frame.rotate(angle);
-+                let inset = 9.0 * scale;
-+                let top = height * (137.0 / 292.0);
-+                let band = height * (21.0 / 292.0);
-+                let size = 9.2 * scale;
-+                let draw = |frame: &mut canvas::Frame, content: String, x: f32, y: f32,
-+                            color: Color, size: f32, right: bool| {
-+                    frame.fill_text(canvas::Text {
-+                        content, position: Point::new(x, y), color: fade(color),
-+                        size: iced::Pixels(size), font: Font::with_name("DejaVu Sans Mono"),
-+                        align_x: if right { iced::widget::text::Alignment::Right } else { iced::widget::text::Alignment::Left },
-+                        align_y: iced::alignment::Vertical::Center,
-+                        ..canvas::Text::default()
-+                    });
-+                };
-+                for (i, (role, hue, sat, value)) in palette.into_iter().enumerate() {
-+                    let rgb = rgb_swatch(hue, sat, value);
-+                    let y = top + i as f32 * band;
-+                    let color = Color::from_rgb8(rgb[0], rgb[1], rgb[2]);
-+                    let ink = if i < 3 { Color::from_rgb8(24, 31, 45) } else { Color::from_rgb8(235, 241, 249) };
-+                    let (lo, hi) = visible(y + 0.1);
-+                    let (bottom_lo, bottom_hi) = visible(y + band);
-+                    let top_left = lo.max(inset);
-+                    let top_right = hi.min(width - inset);
-+                    let bottom_left = bottom_lo.max(inset);
-+                    let bottom_right = bottom_hi.min(width - inset);
-+                    if top_right - top_left < 1.0 || bottom_right - bottom_left < 1.0 { continue; }
-+                    let shape = canvas::Path::new(|path| {
-+                        let r = if i == 0 || i == 4 { (7.0 * scale).min((top_right - top_left) * 0.45).min(band * 0.45) } else { 0.0 };
-+                        let r_top = if i == 0 { r } else { 0.0 };
-+                        let r_bot = if i == 4 { r } else { 0.0 };
-+                        path.move_to(Point::new(top_left + r_top, y));
-+                        path.line_to(Point::new(top_right - r_top, y));
-+                        if r_top > 0.0 {
-+                            path.quadratic_curve_to(Point::new(top_right, y), Point::new(top_right, y + r_top));
-+                        }
-+                        path.line_to(Point::new(bottom_right, y + band + 0.2 - r_bot));
-+                        if r_bot > 0.0 {
-+                            path.quadratic_curve_to(Point::new(bottom_right, y + band + 0.2), Point::new(bottom_right - r_bot, y + band + 0.2));
-+                        }
-+                        path.line_to(Point::new(bottom_left + r_bot, y + band + 0.2));
-+                        if r_bot > 0.0 {
-+                            path.quadratic_curve_to(Point::new(bottom_left, y + band + 0.2), Point::new(bottom_left, y + band + 0.2 - r_bot));
-+                        }
-+                        path.line_to(Point::new(top_left, y + r_top));
-+                        if r_top > 0.0 {
-+                            path.quadratic_curve_to(Point::new(top_left, y), Point::new(top_left + r_top, y));
-+                        }
-+                        path.close();
-+                    });
-+                    frame.fill(&shape, fade(color));
-+                    let left = top_left.max(bottom_left);
-+                    let right = top_right.min(bottom_right);
-+                    let role_width = (role.len() as f32 * 6.1 + 10.0) * scale;
-+                    if right - left > role_width {
-+                        draw(frame, role.into(), left + 5.0 * scale, y + band / 2.0, ink, size, false);
-+                    }
-+                    if right - left > role_width + 49.0 * scale {
-+                        draw(frame, format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
-+                            right - 5.0 * scale, y + band / 2.0, ink, size, true);
-+                    }
-+                }
-+                let name = std::path::Path::new(&item.name).file_stem().and_then(|name| name.to_str()).unwrap_or(&item.name);
-+                let name_y = height * (256.0 / 292.0);
-+                let (left, right) = visible(name_y);
-+                let text_x = left.max(inset) + 2.0 * scale;
-+                let chars = ((right - text_x - inset) / (7.0 * scale)).floor().clamp(0.0, 24.0) as usize;
-+                if chars >= 4 {
-+                    let name = if name.chars().count() > chars {
-+                        name.chars().take(chars - 1).chain(std::iter::once('…')).collect()
-+                    } else { name.into() };
-+                    draw(frame, name, text_x, name_y, Color::from_rgb8(238, 240, 247), 11.5 * scale, false);
-+                }
-+                let extension = std::path::Path::new(&item.name).extension().and_then(|ext| ext.to_str()).unwrap_or(item.kind.as_str()).to_uppercase();
-+                let size_meta = if item.filesize >= 1_000_000 {
-+                    format!("{:.1} MB", item.filesize as f32 / 1_000_000.0)
-+                } else { format!("{} KB", item.filesize / 1_000) };
-+                let meta_y = height * (274.0 / 292.0);
-+                let (left, right) = visible(meta_y);
-+                if right - left > 128.0 * scale {
-+                    draw(frame, format!("{extension}  ·  {} × {}  ·  {size_meta}", item.width, item.height),
-+                        left.max(inset) + 2.0 * scale, meta_y, Color::from_rgb8(176, 186, 205), 8.6 * scale, false);
-+                }
-+            });
-+        }
-+        vec![frame.into_geometry()]
-+    }
-+}
-+
-+fn rgb_swatch(hue: f32, saturation: f32, value: f32) -> [u8; 3] {
-+    let h = hue.rem_euclid(360.0) / 60.0;
-+    let c = value * saturation;
-+    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
-+    let offset = value - c;
-+    let rgb = match h as u8 {
-+        0 => [c, x, 0.0], 1 => [x, c, 0.0], 2 => [0.0, c, x],
-+        3 => [0.0, x, c], 4 => [x, 0.0, c], _ => [c, 0.0, x],
-+    };
-+    rgb.map(|channel| ((channel + offset) * 255.0).round() as u8)
 +}
 diff --git a/src/contracts/picker/mode.rs b/src/contracts/picker/mode.rs
 index 24050fd..71a7b9b 100644

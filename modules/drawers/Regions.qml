@@ -25,12 +25,6 @@ Region {
     }
 
     R {
-        panel: root.panels.launcher
-        y: root.panels.launcher.atTop ? 0 : root.win.height - height
-        height: panel.height * (1 - root.panels.launcher.offsetScale) + (root.panels.launcher.atTop ? root.bar.insetTop : root.bar.insetBottom)
-    }
-
-    R {
         id: sessionRegion
 
         panel: root.panels.sessionWrapper

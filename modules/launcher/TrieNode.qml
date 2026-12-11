@@ -168,7 +168,7 @@ Item {
     }
 
     // The branch's letters, just before its end.
-    Text {
+    ReadableText {
         id: letters
 
         readonly property real room: Math.max(20, node.ax - node.apx - 16)
@@ -220,7 +220,7 @@ Item {
         }
 
         // a star
-        Text {
+        ReadableText {
             visible: node.style === "constellation"
             anchors.centerIn: parent
             text: node.isBud ? "✧" : "✦"
@@ -254,7 +254,7 @@ Item {
         spacing: 6
         opacity: node.bloom
 
-        Text {
+        ReadableText {
             anchors.verticalCenter: parent.verticalCenter
             text: node.count
             font.family: node.scene.uiFont
@@ -272,15 +272,23 @@ Item {
                 width: 24
                 height: 24
                 opacity: node.sel ? 1 : 0.7
-                source: a ? Quickshell.iconPath(a.icon, "image-missing") : ""
+                source: a && !a.commandIcon ? Quickshell.iconPath(a.icon, "image-missing") : ""
+                mirror: node.scene.mirrored
                 sourceSize: Qt.size(40, 40)
                 asynchronous: true
                 fillMode: Image.PreserveAspectFit
                 mipmap: true
+
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    visible: !!parent.a?.commandIcon
+                    text: parent.a?.icon ?? ""
+                    color: node.scene.accent
+                }
             }
         }
 
-        Text {
+        ReadableText {
             visible: node.count > 3
             anchors.verticalCenter: parent.verticalCenter
             text: "…"
@@ -342,7 +350,8 @@ Item {
 
             width: fruit.iconSize
             height: fruit.iconSize
-            source: node.app ? Quickshell.iconPath(node.app.icon, "image-missing") : ""
+            source: node.app && !node.app.commandIcon ? Quickshell.iconPath(node.app.icon, "image-missing") : ""
+            mirror: node.scene.mirrored
             sourceSize: Qt.size(96, 96)
             asynchronous: true
             fillMode: Image.PreserveAspectFit
@@ -356,9 +365,17 @@ Item {
                 }
             }
 
+            MaterialIcon {
+                anchors.centerIn: parent
+                visible: !!node.app?.commandIcon
+                text: node.app?.icon ?? ""
+                color: node.sel ? node.scene.accent : node.ink
+                fontStyle: Tokens.font.icon.medium
+            }
+
             // Runs in a terminal.
             Rectangle {
-                visible: node.app !== null && node.app.terminal
+                visible: !!node.app?.terminal
                 x: parent.width - width * 0.75
                 y: parent.height - height * 0.75
                 width: Math.round(parent.width * 0.42)
@@ -384,7 +401,7 @@ Item {
             width: fruit.width - x
             spacing: 4
 
-            Text {
+            ReadableText {
                 width: parent.width
                 height: fruit.iconSize
                 verticalAlignment: Text.AlignVCenter
@@ -396,7 +413,7 @@ Item {
                 color: node.sel || fruit.hovered ? node.ink : Qt.alpha(node.ink, 0.78)
             }
 
-            Text {
+            ReadableText {
                 visible: node.sel && text.length > 0
                 width: parent.width
                 text: node.app ? node.app.comment || node.app.genericName : ""
@@ -407,12 +424,12 @@ Item {
             }
 
             Flow {
-                visible: node.sel && (node.scene.actions.length > 0 || node.app !== null && node.app.terminal)
+                visible: node.sel && (node.scene.actions.length > 0 || !!node.app?.terminal)
                 width: parent.width
                 spacing: 6
 
-                Text {
-                    visible: node.app !== null && node.app.terminal
+                ReadableText {
+                    visible: !!node.app?.terminal
                     height: 24
                     verticalAlignment: Text.AlignVCenter
                     text: "in " + (GlobalConfig.general.apps.terminal[0]?.split("/").pop() ?? "") + "   "
@@ -438,7 +455,7 @@ Item {
                         border.width: 1
                         border.color: chosen ? node.scene.accent : Qt.alpha(node.ink, 0.18)
 
-                        Text {
+                        ReadableText {
                             id: chipText
 
                             anchors.centerIn: parent
@@ -470,6 +487,16 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: node.scene.launch(node.app)
+        }
+    }
+
+    component ReadableText: Text {
+        id: readable
+
+        horizontalAlignment: node.scene.mirrored ? Text.AlignRight : Text.AlignLeft
+        transform: Scale {
+            origin.x: readable.width / 2
+            xScale: node.scene.mirrored ? -1 : 1
         }
     }
 }
