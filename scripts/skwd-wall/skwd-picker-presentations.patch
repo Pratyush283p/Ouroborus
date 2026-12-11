@@ -1,0 +1,1172 @@
+diff --git a/locales/en-US/settings/selector.ftl b/locales/en-US/settings/selector.ftl
+index b3fa009..0edba82 100644
+--- a/locales/en-US/settings/selector.ftl
++++ b/locales/en-US/settings/selector.ftl
+@@ -326,3 +326,7 @@ settings-selector-depth-frame-desc = Draw a highlighted border around the select
+ 
+ settings-selector-shadows-label = Card shadows
+ settings-selector-shadows-desc = Draw a shadow behind each card.
++
++settings-selector-mode-deck = Deck
++settings-selector-mode-fan = Radial fan
++settings-selector-mode-carousel = Ring carousel
+diff --git a/shaders/item.wgsl b/shaders/item.wgsl
+index c5ef857..f84c553 100644
+--- a/shaders/item.wgsl
++++ b/shaders/item.wgsl
+@@ -55,6 +55,8 @@ const BACKFACE: u32 = 32768u;
+ const MUTED: u32 = 65536u;
+ const UNFRAMED_RECT: u32 = 131072u;
+ const CHAMFER: u32 = 262144u;
++const FAN_WEDGE: u32 = 524288u;
++const SWATCH_CARD: u32 = 1048576u;
+ 
+ @vertex
+ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
+@@ -510,6 +512,20 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+     let border_w = in.params.y;
+     let opacity = in.params.z;
+     let fade = in.params.w;
++    if ((in.misc.w & FAN_WEDGE) != 0u) {
++        let norm = in.local / (2.0 * in.half_ext) + vec2(0.5);
++        let delta = (norm - in.quad_l.xy) * (2.0 * in.half_ext);
++        let angle = atan2(delta.y, -delta.x);
++        let dist = min(angle - in.quad_l.z, in.quad_l.w - angle) * max(length(delta), 1.0);
++        let alpha = clamp(dist + 0.5, 0.0, 1.0) * opacity * clamp(globals.vis, 0.0, 1.0);
++        if (alpha <= 0.0) { discard; }
++        var photo = in.fill.rgb;
++        if (in.misc.x > 0u) {
++            photo = mix(photo, sample_card(in, clamp(norm, vec2(0.0), vec2(1.0))), fade);
++        }
++        let ink = mix(photo * (1.0 - in.tint.a), vec3(0.86), 0.22 * clamp(1.0 - dist, 0.0, 1.0));
++        return vec4(ink * alpha, alpha);
++    }
+     if ((in.misc.w & 64u) == 64u) {
+         let blur = max(border_w, 1.0);
+         let he = max(in.half_ext - vec2(blur * 0.8), vec2(1.0));
+@@ -631,6 +647,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+     if (flip_p > 0.001 && in.misc.x > 0u) {
+         base = vec4(flip_color(in, clamp(flip_p, 0.0, 1.0)), base.a);
+     }
++    if ((in.misc.w & SWATCH_CARD) != 0u && in.misc.x > 0u) {
++        let norm = card_p / (2.0 * in.half_ext) + vec2(0.5);
++        let footer = smoothstep(0.46, 0.464, norm.y) * in.flip.z;
++        let swatch_ink = vec3(0.055, 0.062, 0.080);
++        let shine = max(0.0, 1.0 - abs(norm.x + norm.y * 0.22 - in.shape.w) / 0.24);
++        base = vec4(mix(base.rgb, vec3(1.0), shine * 0.26 * in.flip.z), base.a);
++        base = vec4(mix(base.rgb, swatch_ink, footer), base.a);
++    }
+     base = vec4(mix(base.rgb, in.tint.rgb, in.tint.a), base.a);
+ 
+     let border_rgb = in.border.rgb;
+diff --git a/src/app/helpers/selection.rs b/src/app/helpers/selection.rs
+index 830dc1b..35ffb0a 100644
+--- a/src/app/helpers/selection.rs
++++ b/src/app/helpers/selection.rs
+@@ -57,14 +57,14 @@ pub(crate) fn save_wallpaper_widgets(source: &str, items: &serde_json::Value) {
+     }
+ }
+ 
+-fn apply_with_ouroborus(item: &Wallpaper, params: &serde_json::Value) -> bool {
++fn spawn_ouroborus_apply(item: &Wallpaper, params: &serde_json::Value) -> Option<std::process::Child> {
+     if item.kind == WallpaperKind::We {
+-        return false;
++        return None;
+     }
+-    let Some(data) = data_home() else { return false };
++    let data = data_home()?;
+     let helper = data.join("caelestia-shell/scripts/skwd-apply-wallpaper.py");
+     if !helper.is_file() {
+-        return false;
++        return None;
+     }
+     match std::process::Command::new("python3")
+         .arg(helper)
+@@ -75,13 +75,10 @@ fn apply_with_ouroborus(item: &Wallpaper, params: &serde_json::Value) -> bool {
+         .arg(params.to_string())
+         .spawn()
+     {
+-        Ok(mut child) => {
+-            std::thread::spawn(move || { let _ = child.wait(); });
+-            true
+-        }
++        Ok(child) => Some(child),
+         Err(error) => {
+             log::warn!("unable to start Ouroborus wallpaper apply: {error}");
+-            false
++            None
+         }
+     }
+ }
+@@ -154,6 +151,10 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
+     crate::app::update::theme::restore_wallpaper_settings(app, &item.key);
+     let neighbors = collect_neighbors(app, &item.path);
+     let mut params = apply_params(item, neighbors);
++    use crate::contracts::picker::Mode;
++    if matches!(app.scene.mode, Mode::Deck | Mode::Fan | Mode::Carousel) {
++        params["no_transition"] = json!(true);
++    }
+     info!("apply {} ({})", item.name, item.kind.as_str());
+     let applied_key = item.key.clone();
+     if !app.scope_picker_apply(&mut params) {
+@@ -165,9 +166,19 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
+     ) {
+         app.config.save_key(skwd_config::keys::selector::LAST_APPLIED_KEY, json!(applied_key));
+     }
+-    if !apply_with_ouroborus(item, &params) {
++    let presentation = matches!(app.scene.mode, Mode::Deck | Mode::Fan | Mode::Carousel);
++    let helper = spawn_ouroborus_apply(item, &params);
++    let awaiting_present = if let Some(mut child) = helper {
++        let (send, receive) = futures_channel::oneshot::channel();
++        std::thread::spawn(move || {
++            let applied = child.wait().is_ok_and(|status| status.success());
++            let _ = send.send(applied);
++        });
++        presentation.then_some(receive)
++    } else {
+         app.daemon.client.call("wall.apply", params.clone());
+-    }
++        None
++    };
+     app.daemon.last_wallpaper = Some(params);
+     if app.scene.mode == crate::frontend::scene::layout::Mode::Sandy
+         && app.config.flag_default_config(skwd_config::keys::transition::ENABLED)
+@@ -177,6 +188,9 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
+             std::time::Instant::now() + std::time::Duration::from_millis(duration + CONCEAL_PAD_MS),
+         );
+     }
++    if let Some(completion) = awaiting_present {
++        return Task::perform(completion, |result| Message::PresentationApplied(result.unwrap_or(false)));
++    }
+     if app.config.close_on_selection() {
+         crate::app::warm::request_hide(app);
+     }
+diff --git a/src/app/message.rs b/src/app/message.rs
+index 89140e8..25621d7 100644
+--- a/src/app/message.rs
++++ b/src/app/message.rs
+@@ -36,6 +36,8 @@ pub enum Message {
+     Strand(crate::frontend::strand::StrandMsg),
+     StudioPixels(String, Option<crate::frontend::colour_studio::Decoded>),
+     ApplyCurrent,
++    PresentationApplied(bool),
++    ApplyPresentation { index: usize, started: std::time::Instant },
+     SetColorFilter(i64),
+     SetTypeFilter(String),
+     SetFolder(String),
+diff --git a/src/app/scene/core/lifecycle.rs b/src/app/scene/core/lifecycle.rs
+index cbfa1e0..3e3a13d 100644
+--- a/src/app/scene/core/lifecycle.rs
++++ b/src/app/scene/core/lifecycle.rs
+@@ -53,16 +53,24 @@ impl SceneCore {
+     pub(super) fn retime_shared_motion(&mut self) {
+         let profile = self.motion.profile;
+         let scale = self.motion.scale;
+-        profile.retime_spring_override(
+-            &mut self.collection_open,
+-            profile.duration_ms(MotionTier::Standard) * scale * 100.0
+-                / self.xp_target.collection.speed,
++        let presentation_ms = match self.mode {
++            Mode::Deck => Some(310.0),
++            Mode::Fan => Some(430.0),
++            Mode::Carousel => Some(520.0),
++            _ => None,
++        };
++        let collection_ms = presentation_ms.unwrap_or_else(||
++            profile.duration_ms(MotionTier::Standard) * 100.0 / self.xp_target.collection.speed
+         );
++        let reveal_ms = match self.mode {
++            Mode::Deck => 990.0,
++            Mode::Fan | Mode::Carousel => 890.0,
++            _ => collection_ms,
++        };
++        profile.retime_spring_override(&mut self.collection_open, reveal_ms * scale);
+         let navigation_ms = match self.mode {
+             Mode::Depth => self.xp_target.depth.navigation_ms,
+-            Mode::Collection => {
+-                profile.duration_ms(MotionTier::Standard) * 100.0 / self.xp_target.collection.speed
+-            }
++            Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => collection_ms,
+             Mode::Grid => profile.duration_ms(MotionTier::Slow),
+             _ => profile.duration_ms(MotionTier::Standard),
+         };
+@@ -249,6 +257,7 @@ impl SceneCore {
+             || self.frame_shown.is_some()
+             || (!self.motion.entrance.settled() && self.motion.launch_anim != LaunchAnim::Fade)
+             || !self.camera_settled()
++            || self.presentation_started.is_some()
+             || !self.collection_open.settled()
+             || self.card.widths.values().any(|spr| !spr.settled())
+             || self.card.hex_scales.values().any(|spr| !spr.settled())
+@@ -446,7 +455,7 @@ impl SceneCore {
+             Mode::Slices => self.sp_target.topology_differs(&sp),
+             Mode::Grid => self.gp_target.topology_differs(&gp),
+             Mode::Hex => self.hp_target.topology_differs(&hp),
+-            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection => false,
++            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => false,
+         };
+         if animate && topology_changed {
+             self.begin_transition(0, [0.5, 0.5]);
+@@ -512,6 +521,7 @@ impl SceneCore {
+             return;
+         }
+         self.mode = mode;
++        self.presentation_started = None;
+         self.collection_open.snap(0.0);
+         self.collection_card = None;
+         self.retime_shared_motion();
+@@ -524,7 +534,7 @@ impl SceneCore {
+         self.period = None;
+         self.ring = None;
+         self.layout_camera_anchor =
+-            matches!(mode, Mode::Slices | Mode::Depth | Mode::Hex | Mode::Collection);
++            matches!(mode, Mode::Slices | Mode::Depth | Mode::Hex | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel);
+         self.card.filter_cache.clear();
+         self.card.filter_old.clear();
+         self.card.filter_cell.clear();
+diff --git a/src/app/scene/core/model.rs b/src/app/scene/core/model.rs
+index 8ea4de2..27e109d 100644
+--- a/src/app/scene/core/model.rs
++++ b/src/app/scene/core/model.rs
+@@ -36,6 +36,7 @@ pub struct SceneCore {
+     pub(super) camera: Spring,
+     pub(super) collection_open: Spring,
+     pub(super) collection_card: Option<usize>,
++    pub(crate) presentation_started: Option<std::time::Instant>,
+     pub(super) layout_camera_anchor: bool,
+     pub(super) camera_jump: bool,
+     pub loop_around: bool,
+@@ -393,6 +394,7 @@ impl SceneCore {
+             ),
+             collection_open: MotionProfile::default().spring(0.0, MotionTier::Standard),
+             collection_card: None,
++            presentation_started: None,
+             layout_camera_anchor: false,
+             camera_jump: false,
+             loop_around: false,
+diff --git a/src/app/scene/core/preview_state.rs b/src/app/scene/core/preview_state.rs
+index 8ccdf98..7ec17ee 100644
+--- a/src/app/scene/core/preview_state.rs
++++ b/src/app/scene/core/preview_state.rs
+@@ -109,7 +109,7 @@ impl SceneCore {
+ 
+     pub(super) fn preview_hover(&self) -> Option<usize> {
+         match self.mode {
+-            Mode::Sandy | Mode::Collection => None,
++            Mode::Sandy | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => None,
+             _ => self.hover,
+         }
+     }
+diff --git a/src/app/scene/core/render_model.rs b/src/app/scene/core/render_model.rs
+index 6bbf6d0..998f2e6 100644
+--- a/src/app/scene/core/render_model.rs
++++ b/src/app/scene/core/render_model.rs
+@@ -51,7 +51,7 @@ impl SceneCore {
+         let (natural, mut clip) = match self.mode {
+             Mode::Slices => (self.rebuild_slices(&mut ctx, &mut sinks, entrance), None),
+             Mode::Depth => (self.rebuild_depth(&mut ctx, &mut sinks, entrance), None),
+-            Mode::Collection => (self.rebuild_collection(&mut ctx, &mut sinks, entrance), None),
++            Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => (self.rebuild_collection(&mut ctx, &mut sinks, entrance), None),
+             Mode::Grid => {
+                 let clip = self.rebuild_grid(&mut ctx, &mut sinks, entrance);
+                 (clip.map(from_edges), clip)
+diff --git a/src/app/scene/core/selection.rs b/src/app/scene/core/selection.rs
+index 28a3cf0..d4df2c5 100644
+--- a/src/app/scene/core/selection.rs
++++ b/src/app/scene/core/selection.rs
+@@ -251,7 +251,7 @@ impl SceneCore {
+         self.reset_to_index(idx, count);
+         self.layout_camera_anchor = matches!(
+             self.mode,
+-            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection
++            Mode::Slices | Mode::Depth | Mode::Hex | Mode::Grid | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel
+         );
+         if let Some(camera) = camera.filter(|value| value.is_finite()) {
+             self.camera.snap(camera);
+@@ -276,7 +276,7 @@ impl SceneCore {
+         } else {
+             self.camera.snap(self.start_camera());
+             self.layout_camera_anchor =
+-                matches!(self.mode, Mode::Slices | Mode::Depth | Mode::Hex | Mode::Collection);
++                matches!(self.mode, Mode::Slices | Mode::Depth | Mode::Hex | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel);
+         }
+         self.motion.needs_frame = true;
+     }
+diff --git a/src/app/scene/core/view_collection.rs b/src/app/scene/core/view_collection.rs
+index b958a9c..eb7afb9 100644
+--- a/src/app/scene/core/view_collection.rs
++++ b/src/app/scene/core/view_collection.rs
+@@ -1,7 +1,7 @@
+ use glam::Mat4;
+ use iced::Rectangle;
+ 
+-use crate::contracts::rendering::{CHAMFER, INSTANCE_FLAGS};
++use crate::contracts::rendering::{CHAMFER, INSTANCE_FLAGS, InstanceRaw};
+ use crate::frontend::scene::hand::{self, Camera, PAD, Quad};
+ use crate::frontend::scene::layout::Mode;
+ use crate::rendering::scene::PROJECTED;
+@@ -11,13 +11,41 @@ use super::model::{RebuildCtx, RebuildSinks, SceneCore};
+ 
+ const FALLBACK_ASPECT: f32 = 16.0 / 9.0;
+ 
++// The rise and bloom phases from dhrruvsharma/shell's Wallpaper.qml.
++pub(crate) fn presentation_duration(mode: Mode) -> u64 {
++    if mode == Mode::Deck { 3170 } else { 1570 }
++}
++
++fn presentation_reveal(mode: Mode, elapsed: f32) -> f32 {
++    let (rise, pause, bloom, first) = match mode {
++        Mode::Fan => (620.0, 0.0, 950.0, 0.16),
++        _ => (620.0, 0.0, 950.0, 0.10),
++    };
++    let intro = (elapsed / rise).clamp(0.0, 1.0);
++    let t = ((elapsed - rise - pause) / bloom).clamp(0.0, 1.0);
++    let eased = if t < 0.5 { 4.0 * t.powi(3) } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 };
++    first * (1.0 - (1.0 - intro).powi(3)) + (1.0 - first) * eased
++}
++
++fn phase(elapsed: f32, start: f32, duration: f32) -> f32 {
++    ((elapsed - start) / duration).clamp(0.0, 1.0)
++}
++
++fn cubic_in_out(t: f32) -> f32 {
++    if t < 0.5 { 4.0 * t.powi(3) } else { 1.0 - (-2.0 * t + 2.0).powi(3) / 2.0 }
++}
++
+ impl SceneCore {
++    pub(crate) fn presentation_duration(&self) -> u64 {
++        presentation_duration(self.mode)
++    }
++
+     pub fn collection_open_for(&self, idx: usize) -> bool {
+         self.collection_card == Some(idx) && self.collection_open.target > 0.5
+     }
+ 
+     pub fn select_collection(&mut self, idx: usize, count: usize) {
+-        if self.mode != Mode::Collection || count == 0 {
++        if !matches!(self.mode, Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel) || count == 0 {
+             return;
+         }
+         let idx = idx.min(count - 1);
+@@ -38,6 +66,7 @@ impl SceneCore {
+         if self.collection_open.target <= 0.5 {
+             return false;
+         }
++        self.presentation_started = None;
+         self.collection_open.retarget(0.0);
+         self.motion.needs_frame = true;
+         true
+@@ -57,7 +86,12 @@ impl SceneCore {
+         }
+         self.current = self.current.min(count - 1);
+         self.camera.set_zeta(1.0);
+-        let radius = (self.xp.collection.count.round() - 1.0) * 0.5;
++        let radius = match self.mode {
++            Mode::Deck => 7.0,
++            Mode::Fan => 9.0,
++            Mode::Carousel => 7.0,
++            _ => (self.xp.collection.count.round() - 1.0) * 0.5,
++        };
+         self.set_period(count as f32, count as f32, 2.0 * (radius + 1.0), count);
+         if self.layout_camera_anchor {
+             self.camera.snap(self.current as f32);
+@@ -66,21 +100,36 @@ impl SceneCore {
+             self.aim_camera(self.current as f32, 2.0 * radius + 1.0);
+         }
+         let last = (count - 1) as f32;
+-        let center = if self.connected() {
++        let center = if self.connected() || self.mode != Mode::Collection {
+             self.camera.x
+         } else {
+             self.camera.x.clamp(radius.min(last * 0.5), (last - radius).max(last * 0.5))
+         };
+         let (low, high) = self.slot_window(center, radius + 1.0, count);
+         (self.vis_lo, self.vis_hi) = vis_range(Some((low, high)), self.current, count);
+-        let open = self.collection_open.x.clamp(0.0, 1.0);
++        let deck_elapsed = if self.mode == Mode::Deck {
++            self.presentation_started.map_or(
++                if self.collection_open.target > 0.5 { 3170.0 } else { 0.0 },
++                |start| start.elapsed().as_secs_f32() * 1000.0,
++            )
++        } else { 0.0 };
++        let open = self.presentation_started.map_or_else(
++            || self.collection_open.x.clamp(0.0, 1.0),
++            |start| presentation_reveal(self.mode, start.elapsed().as_secs_f32() * 1000.0),
++        );
+         let lift = |slot: i64| {
+             let idx = slot.rem_euclid(count as i64) as usize;
+             if Some(idx) == self.collection_card { open * 12.0 } else { 0.0 }
+         };
+         let mut visible: Vec<i64> = (low..=high).collect();
++        let presentation = self.mode != Mode::Collection;
++        let first_hit = sinks.hits.len();
+         visible.sort_by(|&a, &b| {
+-            (a as f32 - center + lift(a)).total_cmp(&(b as f32 - center + lift(b)))
++            let order = |slot: i64| {
++                let distance = slot as f32 - center;
++                if presentation { -distance.abs() + lift(slot) } else { distance + lift(slot) }
++            };
++            order(a).total_cmp(&order(b))
+         });
+         self.card.filter_cache.clear();
+         for slot in visible {
+@@ -98,7 +147,54 @@ impl SceneCore {
+                 FALLBACK_ASPECT
+             };
+             let selected = Some(idx) == self.collection_card;
+-            let (quad, hw, hh) = collection_quad(
++            if self.mode == Mode::Deck && !selected && deck_elapsed >= 560.0 {
++                continue;
++            }
++            if self.mode == Mode::Fan {
++                let w = self.viewport.0;
++                let h = self.viewport.1;
++                let hub = [w - (h * 0.06).min(66.0), h * 0.5];
++                let limit = 88.0_f32.to_radians();
++                let focus = (h * 0.55 / hub[0].max(1.0)).atan().min(limit * 0.6);
++                // Wallpaper.qml / FanWedge.qml from dhrruvsharma/shell (GPL-3.0).
++                let fan_angle = |t: f32| {
++                    let a = t.abs();
++                    let angle = if a <= 0.5 {
++                        2.0 * focus * a
++                    } else {
++                        focus + (limit - focus) * (1.0 - 0.68_f32.powf(a - 0.5))
++                            / (1.0 - 0.68_f32.powf(radius))
++                    };
++                    angle * t.signum() * entrance
++                };
++                let mut low = fan_angle(distance - 0.5);
++                let mut high = fan_angle(distance + 0.5);
++                if selected {
++                    low += (-3.14 - low) * open;
++                    high += (3.14 - high) * open;
++                }
++                let blade_opacity = opacity * if selected { 1.0 } else { 1.0 - open };
++                let (mut body, mut hit) = self.place_card(ctx, sinks.wanted, sinks.chrome, &CardSpec {
++                    filtered_idx: idx, store_idx: store, cx: w * 0.5, cy: h * 0.5,
++                    hw: w * 0.5, hh: h * 0.5, skew: 0.0, edge_tilt: 0.0,
++                    corners: self.xp.collection.corners.clamped(0.0), hex: false, view: 0,
++                    chrome_radius: 0.0, opacity: blade_opacity, chrome_opacity: 0.0,
++                    body_inset: 0.0, near_ok: true,
++                });
++                body.misc[3] |= 524_288;
++                body.quad_l = [hub[0] / w, hub[1] / h, low, high];
++                body.tint = [0.0, 0.0, 0.0, (distance.abs() * 0.065).min(0.45)];
++                let endpoint = |angle: f32| [hub[0] - w.hypot(h) * 4.0 * angle.cos(),
++                    hub[1] + w.hypot(h) * 4.0 * angle.sin()];
++                hit.quad = Some([hub, endpoint(low), endpoint(high), hub]);
++                sinks.instances.push(body);
++                sinks.hits.push(hit);
++                continue;
++            }
++            let (quad, hw, hh) = if self.mode == Mode::Deck {
++                deck_quad(self.viewport, self.center_x(), distance, selected, deck_elapsed)
++            } else {
++                collection_quad(
+                 self.viewport.1,
+                 self.avail_w(),
+                 self.center_x(),
+@@ -107,9 +203,11 @@ impl SceneCore {
+                 selected,
+                 aspect,
+                 self.xp.collection,
+-            );
++                self.mode,
++                )
++            };
+             let [cx, cy, hit_hw, hit_hh] = quad.bounds();
+-            let chrome_opacity = if selected && open > 0.99 { opacity } else { 0.0 };
++            let chrome_opacity = if selected && open > 0.99 && !presentation { opacity } else { 0.0 };
+             let corners = self.xp.collection.corners.clamped(hw.min(hh));
+             let (mut body, mut hit) = self.place_card(
+                 ctx,
+@@ -140,14 +238,16 @@ impl SceneCore {
+             body.quad_b = [br[0], br[1], bl[0], bl[1]];
+             body.quad_w = [tl[2], tr[2], br[2], bl[2]];
+             body.quad_l = hand::card_locals(hh, PAD);
+-            let mut shadow = body;
+-            shadow.misc = [0, 0, 0, PROJECTED | (body.misc[INSTANCE_FLAGS] & CHAMFER)];
+-            shadow.fill = [0.0, 0.0, 0.0, 0.24];
+-            shadow.quad_a[1] += 5.0;
+-            shadow.quad_a[3] += 5.0;
+-            shadow.quad_b[1] += 5.0;
+-            shadow.quad_b[3] += 5.0;
+-            sinks.instances.push(shadow);
++            if self.mode != Mode::Deck || deck_elapsed < 560.0 || selected && deck_elapsed < 2170.0 {
++                let mut shadow = body;
++                shadow.misc = [0, 0, 0, PROJECTED | (body.misc[INSTANCE_FLAGS] & CHAMFER)];
++                shadow.fill = [0.0, 0.0, 0.0, 0.24];
++                shadow.quad_a[1] += 5.0;
++                shadow.quad_a[3] += 5.0;
++                shadow.quad_b[1] += 5.0;
++                shadow.quad_b[3] += 5.0;
++                sinks.instances.push(shadow);
++            }
+             let accent = ctx.palette.primary;
+             body.border = if idx == self.current {
+                 [accent.r, accent.g, accent.b, 0.85 * (1.0 - open)]
+@@ -159,9 +259,62 @@ impl SceneCore {
+             hit.hw = hit_hw;
+             hit.hh = hit_hh;
+             hit.quad = Some(quad.pts.map(|p| [p[0], p[1]]));
++            if self.mode == Mode::Deck {
++                body.misc[3] |= 1_048_576;
++                let card_fade = phase(deck_elapsed, 2170.0, 320.0);
++                body.flip[2] = if selected { (1.0 - card_fade).powi(2) } else { 1.0 };
++                if selected && deck_elapsed > 0.0 {
++                    let sweep = phase(deck_elapsed, 1250.0, 820.0);
++                    body.shape[3] = -0.35 + 1.7 * (1.0 - (std::f32::consts::PI * sweep).cos()) / 2.0;
++                    body.border[3] = body.flip[2];
++                    let ring = phase(deck_elapsed, 1250.0, 800.0);
++                    if ring > 0.0 && ring < 1.0 {
++                        let u = (self.viewport.1 / 1080.0).min(self.viewport.0 / 1920.0);
++                        let spread = (1.0 - (1.0 - ring).powi(3)) * 64.0 * u;
++                        let radius = 3.0 * u + spread;
++                        sinks.instances.push(InstanceRaw {
++                            rect: [cx, cy, hw + spread, hh + spread],
++                            radii: [radius; 4],
++                            border: [accent.r, accent.g, accent.b, (1.0 - ring).powf(1.3)],
++                            params: [0.0, ((2.4 - 1.4 * ring) * u).max(1.0), opacity, 0.0],
++                            ..InstanceRaw::default()
++                        });
++                    }
++                } else {
++                    body.shape[3] = -1.0;
++                }
++                if !selected {
++                    body.params[2] *= 1.0 - phase(deck_elapsed, 0.0, 560.0).powi(3);
++                }
++            } else if presentation && !selected {
++                body.params[2] *= 1.0 - open;
++            }
+             sinks.instances.push(body);
+             sinks.hits.push(hit);
+         }
++        if self.mode == Mode::Fan {
++            let (w, h) = self.viewport;
++            let r = (h * 0.043).min(48.0);
++            let accent = ctx.palette.primary;
++            sinks.instances.push(InstanceRaw {
++                rect: [w - (h * 0.06).min(66.0), h * 0.5, r, r],
++                radii: [r; 4],
++                fill: [0.04, 0.055, 0.07, 0.94],
++                border: [accent.r, accent.g, accent.b, 0.82],
++                params: [0.0, 2.0, entrance * (1.0 - open), 0.0],
++                ..InstanceRaw::default()
++            });
++        }
++        if presentation {
++            // Instances paint back to front, but input uses the first matching hit.
++            sinks.hits[first_hit..].reverse();
++            return Some(Rectangle {
++                x: self.center_x() - self.avail_w() * 0.4,
++                y: self.viewport.1 * 0.23,
++                width: self.avail_w() * 0.8,
++                height: self.viewport.1 * 0.53,
++            });
++        }
+         let [front, back] = [-radius, radius].map(|distance| {
+             let (quad, _, _) = collection_quad(
+                 self.viewport.1,
+@@ -172,6 +325,7 @@ impl SceneCore {
+                 false,
+                 FALLBACK_ASPECT,
+                 self.xp.collection,
++                self.mode,
+             );
+             let [cx, cy, hw, hh] = quad.bounds();
+             Rectangle { x: cx - hw, y: cy - hh, width: 2.0 * hw, height: 2.0 * hh }
+@@ -180,6 +334,32 @@ impl SceneCore {
+     }
+ }
+ 
++// Deck flight uses the reference rise, shine and bloom as distinct stages.
++fn deck_quad(viewport: (f32, f32), center: f32, distance: f32, selected: bool, elapsed: f32) -> (Quad, f32, f32) {
++    let (w, h) = viewport;
++    let u = (h / 1080.0).min(w / 1920.0);
++    let front = (1.0 - distance.abs()).max(0.0);
++    let radius = 1846.0 * u;
++    let theta = distance.signum()
++        * (distance.abs().min(1.0) * 204.0 + (distance.abs() - 1.0).max(0.0) * 132.0) * u / radius;
++    let lift = radius + front * 66.0 * u;
++    let scale = 1.0 + front * 0.22;
++    let lerp = |from: f32, to: f32, value: f32| from + (to - from) * value;
++    let rise = if selected { cubic_in_out(phase(elapsed, 0.0, 1250.0)) } else { 0.0 };
++    let bloom = if selected { cubic_in_out(phase(elapsed, 2170.0, 1000.0)) } else { 0.0 };
++    let retreat = if selected { 0.0 } else { phase(elapsed, 0.0, 560.0).powi(3) };
++    let mid_scale = (h * 0.5 / (305.0 * u)).clamp(1.4, 2.4);
++    let stage_scale = lerp(scale, mid_scale, rise);
++    let x = lerp(center + lift * theta.sin(), w * 0.5, rise);
++    let y = lerp(h + 1643.0 * u - lift * theta.cos(), h * 0.5, rise) + retreat * 400.0 * u;
++    let hw = lerp(212.0 * u * stage_scale, w, bloom) * 0.5;
++    let hh = lerp(305.0 * u * stage_scale, h, bloom) * 0.5;
++    let camera = Camera { d: h * 2.0, origin: [x, y], shift: [0.0, 0.0] };
++    let turn = Mat4::from_rotation_z(theta * (1.0 - rise));
++    let quad = hand::project_quad(&camera, &turn, &hand::card_corners(hw, hh, PAD, PAD));
++    (quad, hw, hh)
++}
++
+ fn collection_quad(
+     vh: f32,
+     available_w: f32,
+@@ -189,8 +369,32 @@ fn collection_quad(
+     selected: bool,
+     aspect: f32,
+     params: crate::frontend::scene::layout::CollectionParams,
++    mode: Mode,
+ ) -> (Quad, f32, f32) {
+     let size = (vh * params.size / 100.0).min(available_w * 0.64).max(1.0);
++    if mode != Mode::Collection {
++        // Geometry ported from dhrruvsharma/shell's Wallpaper.qml (GPL-3.0).
++        let u = (vh / 1080.0).min(available_w / 1920.0);
++        let reveal = if selected { open } else { 0.0 };
++        let front = (1.0 - distance.abs()).max(0.0);
++        let mix = |a: f32, b: f32| a + (b - a) * reveal;
++        let (x, y, width, height, turn) = {
++            let phi = distance * std::f32::consts::TAU / 15.0;
++            let radius = 1020.0 * u;
++            let depth = radius * (1.0 - phi.cos());
++            let perspective = 2.5 * radius / (2.5 * radius + depth);
++            let width = 520.0 * u * perspective * (1.0 + 0.04 * front);
++            (cx + radius * phi.sin() * perspective, vh * 0.47 + 0.34 * depth * perspective,
++                width, width * vh / available_w,
++                Mat4::from_rotation_z((2.0 * phi).sin() * 14.0_f32.to_radians() * (1.0 - reveal))
++                    * Mat4::from_rotation_y(-phi.sin() * 50.0_f32.to_radians() * (1.0 - reveal)))
++        };
++        let hw = mix(width, available_w) * 0.5;
++        let hh = mix(height, vh) * 0.5;
++        let camera = Camera { d: vh * 2.0, origin: [mix(x, cx), mix(y, vh * 0.5)], shift: [0.0, 0.0] };
++        let quad = hand::project_quad(&camera, &turn, &hand::card_corners(hw, hh, PAD, PAD));
++        return (quad, hw, hh);
++    }
+     let scale = 1.0 + distance * 0.045;
+     let width = size * scale;
+     let preview_w = (available_w * 0.76).min(vh * 0.56 * aspect);
+diff --git a/src/app/update/arrange/core.rs b/src/app/update/arrange/core.rs
+index e27f7d2..60441f9 100644
+--- a/src/app/update/arrange/core.rs
++++ b/src/app/update/arrange/core.rs
+@@ -339,7 +339,7 @@ pub(in crate::app) fn spacing_key(mode: Mode) -> &'static str {
+     match mode {
+         Mode::Depth => selector::DEPTH_SPACING_PX,
+         Mode::Grid => selector::GRID_GAP_X,
+-        Mode::Collection => selector::COLLECTION_SPACING,
++        Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => selector::COLLECTION_SPACING,
+         Mode::Hex => selector::HEX_GAP_X,
+         Mode::Sandy => selector::SANDY_SPACING,
+         _ => selector::SLICE_SPACING,
+diff --git a/src/app/update/dispatcher.rs b/src/app/update/dispatcher.rs
+index 21d39c3..7cd3d27 100644
+--- a/src/app/update/dispatcher.rs
++++ b/src/app/update/dispatcher.rs
+@@ -172,6 +172,18 @@ pub(crate) fn update_inner(app: &mut App, message: Message) -> Task<Message> {
+         Message::KeyPrev => navigation::key_step(app, -1),
+         Message::KeyNext => navigation::key_step(app, 1),
+         Message::ApplyCurrent => navigation::apply_current(app),
++        Message::PresentationApplied(applied) => {
++            if applied && app.config.close_on_selection() {
++                super::warm::request_hide(app);
++            } else {
++                app.scene.close_collection();
++                app.retick();
++            }
++            Task::none()
++        }
++        Message::ApplyPresentation { index, started } => {
++            navigation::finish_presentation(app, index, started)
++        }
+         Message::KeyFavourite => navigation::key_favourite(app),
+         Message::KeyFlip => navigation::key_flip(app),
+         Message::KeyReveal => navigation::key_reveal(app),
+diff --git a/src/app/update/navigation.rs b/src/app/update/navigation.rs
+index ebbebdd..4fdb56d 100644
+--- a/src/app/update/navigation.rs
++++ b/src/app/update/navigation.rs
+@@ -41,7 +41,7 @@ pub(super) fn wheel(app: &mut App, amount: f32) -> Task<Message> {
+     app.scene.close_collection();
+     arm_wheel(app);
+     match app.scene.mode {
+-        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection => {
++        Mode::Slices | Mode::Depth | Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => {
+             let steps = app.scene.slice_steps(amount);
+             let ends = if steps == 0 { Ends::Stop } else { wheel_ends(app) };
+             app.scene.slice_move(steps, app.library_session.filtered.len(), ends);
+@@ -202,9 +202,43 @@ pub(super) fn apply_current(app: &mut App) -> Task<Message> {
+     if app.menu_capturing() {
+         return Task::none();
+     }
++    if matches!(app.scene.mode, Mode::Deck | Mode::Fan | Mode::Carousel) {
++        return start_presentation(app, app.scene.current);
++    }
+     apply_task(app, app.scene.current)
+ }
+ 
++pub(super) fn start_presentation(app: &mut App, index: usize) -> Task<Message> {
++    if app.scene.collection_open_for(index) || app.library_session.filtered.get(index).is_none() {
++        return Task::none();
++    }
++    app.scene.select_collection(index, app.library_session.filtered.len());
++    let started = Instant::now();
++    app.scene.presentation_started = Some(started);
++    app.retick();
++
++    let delay = app.scene.presentation_duration();
++    let (sender, receiver) = futures_channel::oneshot::channel();
++    std::thread::spawn(move || {
++        std::thread::sleep(Duration::from_millis(delay));
++        let _ = sender.send(());
++    });
++    Task::perform(receiver, move |_| Message::ApplyPresentation { index, started })
++}
++
++pub(super) fn finish_presentation(app: &mut App, index: usize, started: Instant) -> Task<Message> {
++    if app.scene.presentation_started != Some(started) {
++        return Task::none();
++    }
++    app.scene.presentation_started = None;
++    if app.runtime_state.stashed || app.scene.current != index || !app.scene.collection_open_for(index)
++        || !matches!(app.scene.mode, Mode::Deck | Mode::Fan | Mode::Carousel)
++    {
++        return Task::none();
++    }
++    apply_task(app, index)
++}
++
+ pub(super) fn key_favourite(app: &mut App) -> Task<Message> {
+     if app.menu_capturing() {
+         return Task::none();
+@@ -301,7 +335,7 @@ pub(super) fn key_row(app: &mut App, delta: i32) -> Task<Message> {
+     let count = app.library_session.filtered.len();
+     let cur = app.scene.current;
+     let next = match app.scene.mode {
+-        Mode::Collection => return key_step(app, delta),
++        Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => return key_step(app, delta),
+         Mode::Hex => {
+             let rows = app.scene.hp.rows.max(1);
+             let top = cur - cur % rows;
+diff --git a/src/app/update/picker.rs b/src/app/update/picker.rs
+index 48b2975..b2a65ed 100644
+--- a/src/app/update/picker.rs
++++ b/src/app/update/picker.rs
+@@ -52,7 +52,7 @@ pub(super) fn mouse_moved(app: &mut App, x: f32, y: f32) -> Task<Message> {
+             app.scene.hover = hit;
+             app.scene.hand_pointer(x, y, hit);
+         }
+-        Mode::Depth | Mode::Grid | Mode::Collection => app.scene.hover = hit,
++        Mode::Depth | Mode::Grid | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => app.scene.hover = hit,
+     }
+     if changed {
+         app.scene.touch();
+@@ -207,6 +207,15 @@ fn remove_back_panel_tag(app: &mut App, fi: usize, x: f32, y: f32) -> bool {
+ 
+ fn select_click(app: &mut App, idx: usize) -> Task<Message> {
+     match app.scene.mode {
++        Mode::Deck | Mode::Fan | Mode::Carousel => {
++            if idx == app.scene.current {
++                return super::navigation::start_presentation(app, idx);
++            }
++            app.scene.close_collection();
++            app.scene.set_current(idx, app.library_session.filtered.len());
++            app.retick();
++            Task::none()
++        }
+         Mode::Collection => {
+             if app.scene.collection_open_for(idx) {
+                 return apply_task(app, idx);
+diff --git a/src/app/view/composition.rs b/src/app/view/composition.rs
+index 940be88..7aeaeec 100644
+--- a/src/app/view/composition.rs
++++ b/src/app/view/composition.rs
+@@ -185,6 +185,12 @@ fn overlay_view(app: &App) -> Element<'_, Message> {
+         layers = layers.push(hint);
+     }
+ 
++    if settled && overlays_clear
++        && let Some(labels) = super::presentation_labels::layer(app)
++    {
++        layers = layers.push(labels);
++    }
++
+     for panel in panel_layers(app) {
+         layers = layers.push(panel);
+     }
+diff --git a/src/app/view/layout.rs b/src/app/view/layout.rs
+index 87053a1..a5223e7 100644
+--- a/src/app/view/layout.rs
++++ b/src/app/view/layout.rs
+@@ -49,7 +49,7 @@ impl<'a> LayoutContext<'a> {
+             Mode::Slices | Mode::Depth => self.params.slices.slice_h + SLICE_CHROME,
+             Mode::Grid => self.params.grid.total_h() + GRID_CHROME,
+             Mode::Hex => self.params.hex.content_h() + HEX_CHROME,
+-            Mode::Sandy | Mode::Hand | Mode::Collection => {
++            Mode::Sandy | Mode::Hand | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => {
+                 (self.viewport.1 - OVERLAP_CHROME).max(OVERLAP_MIN)
+             }
+         }
+diff --git a/src/app/view/mod.rs b/src/app/view/mod.rs
+index 46f225f..4555d7b 100644
+--- a/src/app/view/mod.rs
++++ b/src/app/view/mod.rs
+@@ -26,3 +26,5 @@ pub use composition::{view, view_single};
+ #[cfg(test)]
+ pub(crate) use tags::{cloud_fit_height, cloud_fit_width};
+ pub(crate) use tags::{tag_cloud_bounds, tag_cloud_geometry, tag_cloud_target};
++
++mod presentation_labels;
+diff --git a/src/app/view/presentation_labels.rs b/src/app/view/presentation_labels.rs
+new file mode 100644
+index 0000000..d06e8c2
+--- /dev/null
++++ b/src/app/view/presentation_labels.rs
+@@ -0,0 +1,198 @@
++use iced::widget::{Space, canvas, column, row, text};
++use iced::{Alignment, Element, Font, Length};
++
++use crate::app::{App, Message};
++use crate::frontend::scene::layout::Mode;
++
++pub(super) fn layer(app: &App) -> Option<Element<'_, Message>> {
++    let mode = app.scene.mode;
++    if mode == Mode::Deck {
++        return Some(iced::widget::canvas(DeckLabels(app)).width(Length::Fill).height(Length::Fill).into());
++    }
++    if mode != Mode::Fan || app.scene.collection_open_for(app.scene.current) {
++        return None;
++    }
++    let index = app.scene.current;
++    let filtered = &app.library_session.filtered;
++    let item = app.library_session.library.catalog().items.get(*filtered.get(index)? as usize)?;
++    let (w, h) = app.scene.viewport;
++    let u = (h / 1080.0).min(w / 1920.0);
++    let label = |value: String, size: f32| text(value).font(Font::MONOSPACE).color(iced::Color::WHITE).size(size * u);
++    let place = |content: Element<'static, Message>, x: f32, y: f32| {
++        column![
++            Space::new().height(y.max(0.0)),
++            row![Space::new().width(x.max(0.0)), content]
++        ]
++        .width(Length::Fill)
++        .height(Length::Fill)
++    };
++    let details = format!("{}  ·  {} × {}", item.kind.as_str().to_uppercase(), item.width, item.height);
++    let name = std::path::Path::new(&item.name).file_stem()?.to_str()?.to_string();
++    let hub_x = w - (h * 0.06).min(66.0);
++    let dial = column![label(format!("{}", index + 1), 25.0), label(format!("/ {}", filtered.len()), 11.0)]
++        .align_x(Alignment::Center).width(72.0 * u);
++    Some(iced::widget::stack![
++        place(dial.into(), hub_x - 36.0 * u, h * 0.5 - 22.0 * u),
++        place(column![label(name, 19.0), label(details, 11.0)].spacing(8.0 * u).into(),
++            50.0 * u, h - 96.0 * u)
++    ].into())
++}
++
++
++// The paint-chip face follows each card's projected pose, including its rotation.
++struct DeckLabels<'a>(&'a App);
++
++impl canvas::Program<Message> for DeckLabels<'_> {
++    type State = ();
++
++    fn draw(&self, _: &(), renderer: &iced::Renderer, _: &iced::Theme, bounds: iced::Rectangle,
++        _: iced::mouse::Cursor) -> Vec<canvas::Geometry>
++    {
++        use iced::{Color, Point, Vector};
++        let app = self.0;
++        let mut frame = canvas::Frame::new(renderer, bounds.size());
++        let catalog = app.library_session.library.catalog();
++        let hits = &app.scene.render.hits;
++        let elapsed = app.scene.presentation_started.map_or(
++            if app.scene.collection_open_for(app.scene.current) { 3170.0 } else { 0.0 },
++            |start| start.elapsed().as_secs_f32() * 1000.0,
++        );
++        for (rank, hit) in hits.iter().enumerate().rev() {
++            let opacity = if hit.index == app.scene.current {
++                (1.0 - ((elapsed - 2170.0) / 320.0).clamp(0.0, 1.0_f32)).powi(2)
++            } else {
++                1.0 - (elapsed / 560.0).clamp(0.0, 1.0_f32).powi(3)
++            };
++            if opacity < 0.015 { continue; }
++            let fade = |color: Color| Color { a: color.a * opacity, ..color };
++            let Some([tl, tr, _, bl]) = hit.quad else { continue };
++            let Some(item) = app.library_session.filtered.get(hit.index)
++                .and_then(|index| catalog.items.get(*index as usize)) else { continue };
++            let width = (tr[0] - tl[0]).hypot(tr[1] - tl[1]);
++            let height = (bl[0] - tl[0]).hypot(bl[1] - tl[1]);
++            let angle = (tr[1] - tl[1]).atan2(tr[0] - tl[0]);
++            if width < 28.0 || height < 28.0 { continue; }
++            let bottom = tl[1].max(tr[1]) + height * 0.46 * angle.cos();
++            if bottom > bounds.height + 24.0 { continue; }
++            let scale = width / 212.0;
++            let visible = |y: f32| {
++                let mut left = 0.0_f32;
++                let mut right = width;
++                let (sin, cos) = angle.sin_cos();
++                for front in &hits[..rank] {
++                    let Some(quad) = front.quad else { continue };
++                    if (front.cx - hit.cx).abs() > width * 1.4 { continue; }
++                    let points = quad.map(|p| {
++                        let dx = p[0] - tl[0];
++                        let dy = p[1] - tl[1];
++                        [dx * cos + dy * sin, dy * cos - dx * sin]
++                    });
++                    let mut minimum = f32::INFINITY;
++                    let mut maximum = f32::NEG_INFINITY;
++                    for (a, b) in points.into_iter().zip(points.into_iter().cycle().skip(1)) {
++                        if (a[1] <= y && y < b[1]) || (b[1] <= y && y < a[1]) {
++                            let x = a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
++                            minimum = minimum.min(x);
++                            maximum = maximum.max(x);
++                        }
++                    }
++                    if minimum < right && maximum > left {
++                        if front.cx >= hit.cx { right = right.min(minimum); }
++                        else { left = left.max(maximum); }
++                    }
++                }
++                (left, right)
++            };
++            let hue = item.hue.rem_euclid(360) as f32;
++            let saturation = 0.24 + 0.25 * (item.sat as f32 / 100.0).clamp(0.0, 1.0);
++            let palette = [
++                ("PRIMARY", hue, saturation, 0.80),
++                ("SECONDARY", hue + 12.0, saturation * 0.47, 0.81),
++                ("TERTIARY", hue + 54.0, saturation * 0.52, 0.85),
++                ("CONTAINER", hue, saturation + 0.15, 0.28),
++                ("SURFACE", hue, saturation * 0.27, 0.24),
++            ];
++            frame.with_save(|frame| {
++                frame.translate(Vector::new(tl[0], tl[1]));
++                frame.rotate(angle);
++                let inset = 10.0 * scale;
++                let top = height * 0.465;
++                let band = height * 0.065;
++                let size = 10.0 * scale;
++                let draw = |frame: &mut canvas::Frame, content: String, x: f32, y: f32,
++                            color: Color, size: f32, right: bool| {
++                    frame.fill_text(canvas::Text {
++                        content, position: Point::new(x, y), color: fade(color),
++                        size: iced::Pixels(size), font: Font::with_name("DejaVu Sans Mono"),
++                        align_x: if right { iced::widget::text::Alignment::Right } else { iced::widget::text::Alignment::Left },
++                        align_y: iced::alignment::Vertical::Center,
++                        ..canvas::Text::default()
++                    });
++                };
++                for (i, (role, hue, sat, value)) in palette.into_iter().enumerate() {
++                    let rgb = rgb_swatch(hue, sat, value);
++                    let y = top + i as f32 * band;
++                    let color = Color::from_rgb8(rgb[0], rgb[1], rgb[2]);
++                    let ink = if i < 3 { Color::from_rgb8(24, 31, 45) } else { Color::from_rgb8(235, 241, 249) };
++                    let (lo, hi) = visible(y + 0.1);
++                    let (bottom_lo, bottom_hi) = visible(y + band);
++                    let top_left = lo.max(inset);
++                    let top_right = hi.min(width - inset);
++                    let bottom_left = bottom_lo.max(inset);
++                    let bottom_right = bottom_hi.min(width - inset);
++                    if top_right - top_left < 1.0 || bottom_right - bottom_left < 1.0 { continue; }
++                    let shape = canvas::Path::new(|path| {
++                        path.move_to(Point::new(top_left, y));
++                        path.line_to(Point::new(top_right, y));
++                        path.line_to(Point::new(bottom_right, y + band + 0.2));
++                        path.line_to(Point::new(bottom_left, y + band + 0.2));
++                        path.close();
++                    });
++                    frame.fill(&shape, fade(color));
++                    let left = top_left.max(bottom_left);
++                    let right = top_right.min(bottom_right);
++                    let role_width = (role.len() as f32 * 6.1 + 10.0) * scale;
++                    if right - left > role_width {
++                        draw(frame, role.into(), left + 5.0 * scale, y + band / 2.0, ink, size, false);
++                    }
++                    if right - left > role_width + 49.0 * scale {
++                        draw(frame, format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
++                            right - 5.0 * scale, y + band / 2.0, ink, size, true);
++                    }
++                }
++                let name = std::path::Path::new(&item.name).file_stem().and_then(|name| name.to_str()).unwrap_or(&item.name);
++                let (left, right) = visible(height * 0.85);
++                let text_x = left.max(inset) + 4.0 * scale;
++                let chars = ((right - text_x - inset) / (7.3 * scale)).floor().clamp(0.0, 24.0) as usize;
++                if chars >= 4 {
++                    let name = if name.chars().count() > chars {
++                        name.chars().take(chars - 1).chain(std::iter::once('…')).collect()
++                    } else { name.into() };
++                    draw(frame, name, text_x, height * 0.85, Color::WHITE, 12.0 * scale, false);
++                }
++                let extension = std::path::Path::new(&item.name).extension().and_then(|ext| ext.to_str()).unwrap_or(item.kind.as_str()).to_uppercase();
++                let size_meta = if item.filesize >= 1_000_000 {
++                    format!("{:.1} MB", item.filesize as f32 / 1_000_000.0)
++                } else { format!("{} KB", item.filesize / 1_000) };
++                let (left, right) = visible(height * 0.91);
++                if right - left > 144.0 * scale {
++                    draw(frame, format!("{extension} · {} × {} · {size_meta}", item.width, item.height),
++                        left.max(inset) + 4.0 * scale, height * 0.91, Color::from_rgb8(176, 186, 205), 8.5 * scale, false);
++                }
++            });
++        }
++        vec![frame.into_geometry()]
++    }
++}
++
++fn rgb_swatch(hue: f32, saturation: f32, value: f32) -> [u8; 3] {
++    let h = hue.rem_euclid(360.0) / 60.0;
++    let c = value * saturation;
++    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
++    let offset = value - c;
++    let rgb = match h as u8 {
++        0 => [c, x, 0.0], 1 => [x, c, 0.0], 2 => [0.0, c, x],
++        3 => [0.0, x, c], 4 => [x, 0.0, c], _ => [c, 0.0, x],
++    };
++    rgb.map(|channel| ((channel + offset) * 255.0).round() as u8)
++}
+diff --git a/src/contracts/picker/mode.rs b/src/contracts/picker/mode.rs
+index 24050fd..71a7b9b 100644
+--- a/src/contracts/picker/mode.rs
++++ b/src/contracts/picker/mode.rs
+@@ -9,10 +9,13 @@ pub enum Mode {
+     Sandy,
+     Hand,
+     Collection,
++    Deck,
++    Fan,
++    Carousel,
+ }
+ 
+ impl Mode {
+-    pub const ALL: [Self; 7] = [
++    pub const ALL: [Self; 10] = [
+         Self::Slices,
+         Self::Depth,
+         Self::Hex,
+@@ -20,6 +23,9 @@ impl Mode {
+         Self::Sandy,
+         Self::Hand,
+         Self::Collection,
++        Self::Deck,
++        Self::Fan,
++        Self::Carousel,
+     ];
+ 
+     pub fn try_from_key(value: &str) -> Option<Self> {
+@@ -31,6 +37,9 @@ impl Mode {
+             "sandy" | "nova" => Some(Self::Sandy),
+             "hand" => Some(Self::Hand),
+             "collection" => Some(Self::Collection),
++            "deck" => Some(Self::Deck),
++            "fan" => Some(Self::Fan),
++            "carousel" => Some(Self::Carousel),
+             _ => None,
+         }
+     }
+@@ -48,6 +57,9 @@ impl Mode {
+             Self::Sandy => "sandy",
+             Self::Hand => "hand",
+             Self::Collection => "collection",
++            Self::Deck => "deck",
++            Self::Fan => "fan",
++            Self::Carousel => "carousel",
+         }
+     }
+ 
+@@ -57,7 +69,7 @@ impl Mode {
+             Self::Depth => Some(&corners::DEPTH),
+             Self::Grid => Some(&corners::GRID),
+             Self::Hand => Some(&corners::HAND),
+-            Self::Collection => Some(&corners::COLLECTION),
++            Self::Collection | Self::Deck | Self::Fan | Self::Carousel => Some(&corners::COLLECTION),
+             Self::Hex => None,
+         }
+     }
+diff --git a/src/frontend/settings/folio/folio.rs b/src/frontend/settings/folio/folio.rs
+index d86da83..6762ae4 100644
+--- a/src/frontend/settings/folio/folio.rs
++++ b/src/frontend/settings/folio/folio.rs
+@@ -678,6 +678,9 @@ pub fn picker_layout_workbench<'a>(
+         "hand" => "settings-selector-mode-hand",
+         "depth" => "settings-selector-mode-depth",
+         "collection" => "settings-selector-mode-collection",
++        "deck" => "settings-selector-mode-deck",
++        "fan" => "settings-selector-mode-fan",
++        "carousel" => "settings-selector-mode-carousel",
+         _ => "settings-selector-mode-slices",
+     });
+     let page_actions = row![
+diff --git a/src/frontend/settings/layout_place.rs b/src/frontend/settings/layout_place.rs
+index e63f32f..f646067 100644
+--- a/src/frontend/settings/layout_place.rs
++++ b/src/frontend/settings/layout_place.rs
+@@ -589,7 +589,7 @@ fn parts(mode: Mode) -> &'static [Part] {
+         Mode::Hex => &HEX,
+         Mode::Grid => &WALL,
+         Mode::Depth => &DEPTH,
+-        Mode::Collection => &COLLECTION,
++        Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => &COLLECTION,
+     }
+ }
+ 
+@@ -941,7 +941,7 @@ fn placement(mode: Mode, pool: &mut Vec<Row>) -> Section {
+         Mode::Grid => Some(&WALL_PAD),
+         Mode::Sandy => Some(&SANDY_PAD),
+         Mode::Hand => Some(&HAND_PAD),
+-        Mode::Depth | Mode::Collection => None,
++        Mode::Depth | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => None,
+     };
+     let name = mode_label(mode);
+     let mut left = match spec {
+@@ -1002,6 +1002,9 @@ fn mode_label(mode: Mode) -> &'static str {
+         Mode::Hand => "settings-selector-mode-hand",
+         Mode::Depth => "settings-selector-mode-depth",
+         Mode::Collection => "settings-selector-mode-collection",
++        Mode::Deck => "settings-selector-mode-deck",
++        Mode::Fan => "settings-selector-mode-fan",
++        Mode::Carousel => "settings-selector-mode-carousel",
+     })
+ }
+ 
+diff --git a/src/frontend/settings/tabs/builder.rs b/src/frontend/settings/tabs/builder.rs
+index be353b2..8838a66 100644
+--- a/src/frontend/settings/tabs/builder.rs
++++ b/src/frontend/settings/tabs/builder.rs
+@@ -403,7 +403,7 @@ fn compose_mode_sections(
+         Mode::Grid => Some(crate::i18n::text("settings-position-wall-card")),
+         Mode::Sandy => Some(crate::i18n::text("settings-position-sandy-card")),
+         Mode::Hand => Some(crate::i18n::text("settings-position-hand-card")),
+-        Mode::Depth | Mode::Collection => None,
++        Mode::Depth | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => None,
+         Mode::Slices => Some(crate::i18n::text("settings-position-slices-card")),
+     };
+ 
+@@ -424,7 +424,7 @@ fn compose_mode_sections(
+                 Mode::Sandy => crate::i18n::text("settings-selector-sandy-card"),
+                 Mode::Hand => crate::i18n::text("settings-selector-hand-card"),
+                 Mode::Slices => crate::i18n::text("settings-selector-slice-size-card"),
+-                Mode::Depth | Mode::Collection => unreachable!(),
++                Mode::Depth | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => unreachable!(),
+             };
+             let mut source = take_card(selector, source_title);
+             if mode == Mode::Hand {
+diff --git a/src/frontend/settings/tabs/selector_tab.rs b/src/frontend/settings/tabs/selector_tab.rs
+index 2dae4e2..cd269a3 100644
+--- a/src/frontend/settings/tabs/selector_tab.rs
++++ b/src/frontend/settings/tabs/selector_tab.rs
+@@ -909,6 +909,9 @@ fn mode_label_key(mode: &str) -> &'static str {
+         "hand" => "settings-selector-mode-hand",
+         "depth" => "settings-selector-mode-depth",
+         "collection" => "settings-selector-mode-collection",
++        "deck" => "settings-selector-mode-deck",
++        "fan" => "settings-selector-mode-fan",
++        "carousel" => "settings-selector-mode-carousel",
+         _ => "settings-selector-mode-slices",
+     }
+ }
+diff --git a/src/infrastructure/config/picker/accessors/filters.rs b/src/infrastructure/config/picker/accessors/filters.rs
+index 04bf480..7332f3c 100644
+--- a/src/infrastructure/config/picker/accessors/filters.rs
++++ b/src/infrastructure/config/picker/accessors/filters.rs
+@@ -85,7 +85,7 @@ impl Config {
+         let mode =
+             Mode::try_from_key(&configured).unwrap_or_else(|| Mode::from_key(&self.display_mode()));
+         String::from(match mode {
+-            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection => Mode::Slices.as_key(),
++            Mode::Sandy | Mode::Hand | Mode::Depth | Mode::Collection | Mode::Deck | Mode::Fan | Mode::Carousel => Mode::Slices.as_key(),
+             mode => mode.as_key(),
+         })
+     }

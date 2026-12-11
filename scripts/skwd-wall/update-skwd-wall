@@ -5,37 +5,29 @@ PATCH_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -f "$PATCH_DIR/skwd-paper-clock.patch" ]]; then
     PATCH_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/caelestia-shell/scripts/skwd-wall"
 fi
-BUILD_ROOT="/tmp/skwd-update-build"
+CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/ouroborus"
 BIN_DIR="$HOME/.local/bin"
 
 echo "[*] Preparing clean skwd-wall update workspace..."
-rm -rf "$BUILD_ROOT"
-mkdir -p "$BUILD_ROOT"
+mkdir -p "$CACHE_ROOT"
+BUILD_ROOT="$(mktemp -d "$CACHE_ROOT/skwd-build.XXXXXXXX")"
+trap 'rm -rf -- "$BUILD_ROOT"' EXIT
 
 git clone --depth 1 https://github.com/liixini/skwd-wall.git "$BUILD_ROOT/skwd-wall"
 git clone --depth 1 https://github.com/liixini/skwd-deck.git "$BUILD_ROOT/skwd-deck"
 git clone --depth 1 https://github.com/liixini/skwd-lens.git "$BUILD_ROOT/skwd-lens"
 git clone --depth 1 https://github.com/liixini/skwd-paper.git "$BUILD_ROOT/skwd-paper"
 
-cleanup() {
-    rm -rf "$BUILD_ROOT"
-    if [[ "${USE_TMP_RUST:-false}" == true ]]; then
-        rm -rf /tmp/skwd-rustup /tmp/skwd-cargo
-    fi
-}
-trap cleanup EXIT
-
 git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_DIR/skwd-custom.patch"
+git -C "$BUILD_ROOT/skwd-wall" apply "$PATCH_DIR/skwd-picker-presentations.patch"
 git -C "$BUILD_ROOT/skwd-deck" apply "$PATCH_DIR/skwd-deck-widget-handoff.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-clock.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-widget-reveal.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-overlay.patch"
 
-USE_TMP_RUST=false
 if ! command -v cargo >/dev/null 2>&1; then
-    USE_TMP_RUST=true
-    export RUSTUP_HOME="/tmp/skwd-rustup"
-    export CARGO_HOME="/tmp/skwd-cargo"
+    export RUSTUP_HOME="$BUILD_ROOT/rustup"
+    export CARGO_HOME="$BUILD_ROOT/cargo"
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
