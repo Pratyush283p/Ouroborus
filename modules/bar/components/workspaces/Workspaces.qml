@@ -20,8 +20,9 @@ ClipRect {
     // NOTE(fork): switching special workspaces off makes the bar behave as if there were none - no
     // strip, no dimming, no toggle on click - so the setting is honoured in one place
     readonly property bool specialEnabled: Config.bar.workspaces.specialWorkspaces
-    readonly property bool onSpecial: root.specialEnabled && monitor?.lastIpcObject.specialWorkspace?.name !== ""
-    readonly property int activeWsId: monitor?.activeWorkspace?.id ?? 1
+    readonly property string activeSpecialName: root.specialEnabled ? Hypr.specialNameFor(monitor, screen) : ""
+    readonly property bool onSpecial: root.specialEnabled && root.activeSpecialName.length > 0
+    readonly property int activeWsId: Hypr.activeWsIdFor(monitor, screen)
     readonly property int activeWsIdx: workspaceIndex(activeWsId)
     readonly property int shown: Math.max(1, Config.bar.workspaces.shown)
     // NOTE(fork): the pointer over the strip trades the marks for the workspace numbers, and the
@@ -45,7 +46,7 @@ ClipRect {
 
         const allMonitors = !Config.bar.workspaces.perMonitor;
         const ignoredTags = GlobalConfig.bar.workspaces.ignoredTags;
-        const workspaces = Hypr.workspaces.values.filter(w => w.id > 0 && (allMonitors || w.monitor === root.monitor) && (w.id === activeWsId || w.toplevels.values.some(t => !Hypr.isToplevelIgnored(t, ignoredTags))));
+        const workspaces = Hypr.workspaces.values.filter(w => w.id > 0 && (allMonitors || w.monitor === root.monitor) && (w.id === activeWsId || w.toplevels.values.some(t => !Hypr.isToplevelIgnored(t, ignoredTags)) || Hypr.toplevelsForWs(w.id, ignoredTags).length > 0));
         const currentIdx = workspaces.findIndex(w => w.id === activeWsId);
         if (currentIdx < 0)
             return [];
@@ -217,7 +218,7 @@ ClipRect {
                 } else if (!focusedHere)
                     Hypr.focusMonitor(name);
                 else if (root.specialEnabled)
-                    Hypr.toggleSpecial("special");
+                    Hypr.togglePreferredSpecial();
             }
         }
 

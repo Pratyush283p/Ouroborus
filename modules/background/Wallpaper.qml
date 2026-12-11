@@ -234,14 +234,7 @@ Item {
                             return true;
                         }
 
-                        if (Wallpapers.pauseWhenCovered && (root.occupied || (typeof Hypr !== 'undefined' && Hypr && (() => {
-                            const mon = root.screen ? Hypr.monitorFor(root.screen) : Hypr.focusedMonitor;
-                            const ws = mon?.activeWorkspace;
-                            if (ws && ws.toplevels && ws.toplevels.values && ws.toplevels.values.length > 0) {
-                                return !ws.toplevels.values.every(t => t.lastIpcObject?.floating);
-                            }
-                            return false;
-                        })()))) {
+                        if (Wallpapers.pauseWhenCovered && (root.occupied || (typeof Hypr !== 'undefined' && Hypr && !Hypr.isWorkspaceEmpty(root.screen ? Hypr.monitorFor(root.screen) : Hypr.focusedMonitor, root.screen)))) {
                             return true;
                         }
 

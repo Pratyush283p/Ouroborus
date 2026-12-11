@@ -16,10 +16,12 @@ import qs.utils
 Item {
     id: root
 
-    required property int modelData
+    required property var modelData
     required property int index
     required property int activeWsId
     required property int ws
+    property string wsName: ""
+    property string activeWsName: ""
     required property HyprlandMonitor monitor
     required property ShellScreen screen
 
@@ -33,7 +35,7 @@ Item {
     // number, so a bar of shapes can be read as numbers without changing the display type
     property bool revealNumber: false
 
-    readonly property list<HyprlandToplevel> toplevels: Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags)
+    readonly property list<HyprlandToplevel> toplevels: Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags, wsName)
     readonly property bool isOccupied: toplevels.length > 0
     readonly property bool hasWindows: isOccupied && showWindows && Config.bar.workspaces.maxWindowIcons > 0
     // Off by default: the window icons stay decorative unless the actions are turned on
@@ -41,14 +43,14 @@ Item {
     // Set while the pointer is over one of this workspace's window icons. The bar's own click area
     // checks it so a press there reaches the icon instead of switching to the workspace
     property bool windowIconHovered
-    readonly property bool focused: activeWsId === ws
+    readonly property bool focused: wsName ? activeWsName === wsName : activeWsId === ws
     readonly property list<int> focusedShapeList: [MaterialShape.Slanted, MaterialShape.Oval, MaterialShape.Pill, MaterialShape.Triangle, MaterialShape.Arrow, MaterialShape.Diamond, MaterialShape.Pentagon, MaterialShape.Gem, MaterialShape.VerySunny, MaterialShape.Sunny, MaterialShape.Cookie4Sided, MaterialShape.Cookie6Sided, MaterialShape.Cookie7Sided, MaterialShape.Cookie9Sided, MaterialShape.Cookie12Sided, MaterialShape.Clover4Leaf, MaterialShape.SoftBurst, MaterialShape.Ghostish]
 
     property color offMonitorColour: Colours.palette.m3outlineVariant
     readonly property bool onOtherMonitor: {
         if (Config.bar.workspaces.perMonitor)
             return false;
-        const mon = Hypr.workspaces.values.find(w => w.id === ws)?.monitor;
+        const mon = (wsName ? Hypr.workspaces.values.find(w => w.name === wsName) : Hypr.workspaces.values.find(w => w.id === ws))?.monitor;
         return !!(mon && mon !== monitor);
     }
     readonly property color fgColour: {
@@ -183,15 +185,15 @@ Item {
                 if (label)
                     return label;
 
-                const ws = Hypr.workspaces.values.find(w => w.id === root.ws);
-                const wsName = !ws || ws.name == root.ws ? root.ws : Hypr.trimWsName(ws.name)[0];
+                const wsObj = root.wsName ? Hypr.workspaces.values.find(w => w.name === root.wsName) : Hypr.workspaces.values.find(w => w.id === root.ws);
+                const wsLabel = root.wsName ? Hypr.trimWsName(root.wsName)[0] : (!wsObj || wsObj.name == root.ws ? root.ws : Hypr.trimWsName(wsObj.name)[0]);
 
                 const capitalisation = Config.bar.workspaces.capitalisation;
                 if (capitalisation === BarWorkspaceCapitalisation.Upper)
-                    return String(wsName).toUpperCase();
+                    return String(wsLabel).toUpperCase();
                 else if (capitalisation === BarWorkspaceCapitalisation.Lower)
-                    return String(wsName).toLowerCase();
-                return wsName;
+                    return String(wsLabel).toLowerCase();
+                return wsLabel;
             }
             color: root.fgColour
             verticalAlignment: Qt.AlignVCenter
@@ -289,7 +291,7 @@ Item {
                         // A minimised window sits on special:minimized, where it can be neither seen
                         // nor focused, so bring it back to the active workspace first
                         if (String(modelData.lastIpcObject.workspace?.name || "") === "special:minimized") {
-                            const activeWorkspaceId = Number(Hypr.focusedMonitor?.lastIpcObject.activeWorkspace?.id ?? 0);
+                            const activeWorkspaceId = Hypr.activeWsIdFor(Hypr.focusedMonitor);
                             const workspace = Hypr.workspaces.values.find(w => w.id === activeWorkspaceId && w.id > 0)
                                 ?? Hypr.workspaces.values.find(w => w.id > 0 && w.monitor === Hypr.focusedMonitor?.name)
                                 ?? Hypr.workspaces.values.find(w => w.id > 0);
@@ -443,7 +445,7 @@ Item {
 
         property string name
         readonly property string icon: Icons.matchIconRuleList(Hypr.trimWsName(name), root.iconRules)
-        readonly property HyprlandWorkspace wsObj: Hypr.workspaces.values.find(w => w.id === root.ws) ?? null
+        readonly property HyprlandWorkspace wsObj: root.wsName ? (Hypr.workspaces.values.find(w => w.name === root.wsName) ?? null) : (Hypr.workspaces.values.find(w => w.id === root.ws) ?? null)
 
         readonly property Connections conn: Connections {
             function onNameChanged(): void {
@@ -456,6 +458,8 @@ Item {
         function updateName(): void {
             if (wsObj)
                 name = wsObj.name;
+            else if (root.wsName)
+                name = root.wsName;
         }
 
         onWsObjChanged: updateName()

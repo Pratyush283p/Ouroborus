@@ -18,12 +18,22 @@ Singleton {
     readonly property bool usingLua: Hyprland.usingLua
 
     readonly property HyprlandToplevel activeToplevel: {
-        const t = Hyprland.activeToplevel;
-        return t?.workspace?.name.startsWith("special:") || Hyprland.focusedWorkspace?.toplevels.values.length > 0 ? t : null;
+        const t = (root.activeWindowAddr ? root.toplevels.values.find(w => w.address?.replace(/^0x/, "") === root.activeWindowAddr) : null) ?? Hyprland.activeToplevel ?? null;
+        if (!t)
+            return null;
+        const wsName = t.workspace?.name ?? t.lastIpcObject?.workspace?.name ?? "";
+        return wsName.startsWith("special:") || (focusedWorkspace?.toplevels.values.length ?? 0) > 0 || toplevelsForWs(activeWsId).length > 0 ? t : null;
     }
-    readonly property HyprlandWorkspace focusedWorkspace: Hyprland.focusedWorkspace
-    readonly property HyprlandMonitor focusedMonitor: Hyprland.focusedMonitor
-    readonly property int activeWsId: focusedWorkspace?.id ?? 1
+    readonly property HyprlandMonitor focusedMonitor: monitors.values.find(m => m.name === root.focusedMonName) ?? Hyprland.focusedMonitor ?? monitors.values[0] ?? null
+    readonly property HyprlandWorkspace focusedWorkspace: activeWorkspaceFor(focusedMonitor) ?? Hyprland.focusedWorkspace
+    readonly property int activeWsId: activeWsIdFor(focusedMonitor)
+
+    // Hyprland 0.57+ omits numeric `id` on specialWorkspace / special workspaces in JSON IPC,
+    // which leaves Quickshell's monitor activeWorkspace/lastIpcObject empty; track both from Hyprctl + rawEvent.
+    property var monActiveWsId: ({})
+    property var monSpecialName: ({})
+    property string focusedMonName: ""
+    property string activeWindowAddr: ""
 
     readonly property HyprKeyboard keyboard: extras.devices.keyboards.find(kb => kb.main) ?? null
     readonly property bool capsLock: keyboard?.capsLock ?? false
@@ -38,8 +48,150 @@ Singleton {
     readonly property alias devices: extras.devices
 
     property string lastSpecialWorkspace: ""
+    property bool gesturesRegistered
 
     signal configReloaded
+
+    function activeWsIdFor(monitor: var, screen = null): int {
+        const name = monitor?.name ?? screen?.name ?? root.focusedMonName;
+        if (name && (root.monActiveWsId[name] ?? 0) > 0)
+            return root.monActiveWsId[name];
+        const ipcId = monitor?.activeWorkspace?.id ?? 0;
+        return ipcId > 0 ? ipcId : 1;
+    }
+
+    function specialNameFor(monitor: var, screen = null): string {
+        const name = monitor?.name ?? screen?.name ?? root.focusedMonName;
+        if (name && root.monSpecialName[name] !== undefined)
+            return root.monSpecialName[name];
+        const ipcSpecial = monitor?.lastIpcObject?.specialWorkspace?.name;
+        return typeof ipcSpecial === "string" ? ipcSpecial : "";
+    }
+
+    function activeWorkspaceFor(monitor: var, screen = null): HyprlandWorkspace {
+        const id = activeWsIdFor(monitor, screen);
+        return root.workspaces.values.find(w => w.id === id) ?? monitor?.activeWorkspace ?? null;
+    }
+
+    function isWorkspaceEmpty(monitor: var, screen = null): bool {
+        const ws = activeWorkspaceFor(monitor, screen);
+        const wsId = activeWsIdFor(monitor, screen);
+        const tops = (ws && ws.toplevels?.values?.length > 0) ? ws.toplevels.values : toplevelsForWs(wsId);
+        return tops.length === 0 || tops.every(t => t.lastIpcObject?.floating);
+    }
+
+    function hasFullscreenOn(monitor: var, screen = null, specialOnly = false): bool {
+        const specialName = specialNameFor(monitor, screen);
+        if (specialOnly) {
+            if (!specialName)
+                return false;
+            const sws = root.workspaces.values.find(w => w.name === specialName);
+            const tops = (sws && sws.toplevels?.values?.length > 0) ? sws.toplevels.values : toplevelsForWs(0, [], specialName);
+            return tops.some(t => t.lastIpcObject?.fullscreen > 1);
+        }
+        const ws = activeWorkspaceFor(monitor, screen);
+        const wsId = activeWsIdFor(monitor, screen);
+        const tops = (ws && ws.toplevels?.values?.length > 0) ? ws.toplevels.values : toplevelsForWs(wsId);
+        return tops.some(t => t.lastIpcObject?.fullscreen > 1);
+    }
+
+    function syncMonitorsFromHyprctl(): void {
+        const mons = Hyprctl.monitors;
+        if (!mons || mons.length === 0)
+            return;
+
+        const nextWs = Object.assign({}, root.monActiveWsId);
+        const nextSpecial = Object.assign({}, root.monSpecialName);
+        let nextFocused = root.focusedMonName;
+        for (const m of mons) {
+            if (!m?.name)
+                continue;
+            const wsId = Number(m.activeWorkspace?.id ?? 0);
+            if (wsId > 0)
+                nextWs[m.name] = wsId;
+            if (m.specialWorkspace !== undefined)
+                nextSpecial[m.name] = String(m.specialWorkspace?.name ?? "");
+            if (m.focused)
+                nextFocused = m.name;
+        }
+        root.monActiveWsId = nextWs;
+        root.monSpecialName = nextSpecial;
+        if (nextFocused)
+            root.focusedMonName = nextFocused;
+    }
+
+    function handleHyprEvent(n: string, data: string, fromWatcher = false): void {
+        if (n === "workspace" || n === "workspacev2") {
+            const parts = data.split(",");
+            const id = parseInt(parts[0], 10);
+            const mon = root.focusedMonName || root.monitors.values[0]?.name || "";
+            if (mon && !isNaN(id) && id > 0)
+                root.monActiveWsId = Object.assign({}, root.monActiveWsId, {
+                    [mon]: id
+                });
+            if (fromWatcher)
+                Hyprland.refreshWorkspaces();
+        } else if (n === "focusedmon" || n === "focusedmonv2") {
+            const parts = data.split(",");
+            const mon = parts[0] ?? "";
+            if (mon) {
+                root.focusedMonName = mon;
+                const parsedId = parseInt(parts[1], 10);
+                const wsId = !isNaN(parsedId) && parsedId > 0 ? parsedId : (root.workspaces.values.find(w => w.name === parts[1])?.id ?? 0);
+                if (wsId > 0)
+                    root.monActiveWsId = Object.assign({}, root.monActiveWsId, {
+                        [mon]: wsId
+                    });
+            }
+            if (fromWatcher)
+                Hyprland.refreshWorkspaces();
+        } else if (n === "activespecial") {
+            const parts = data.split(",");
+            const specialName = parts[0] ?? "";
+            const mon = parts[1] || root.focusedMonName || root.monitors.values[0]?.name || "";
+            if (mon)
+                root.monSpecialName = Object.assign({}, root.monSpecialName, {
+                    [mon]: specialName
+                });
+            if (fromWatcher)
+                Hyprland.refreshWorkspaces();
+        } else if (n === "activespecialv2") {
+            const parts = data.split(",");
+            const specialName = parts[1] || parts[0] || "";
+            const mon = parts[2] || root.focusedMonName || root.monitors.values[0]?.name || "";
+            if (mon)
+                root.monSpecialName = Object.assign({}, root.monSpecialName, {
+                    [mon]: specialName
+                });
+            if (fromWatcher)
+                Hyprland.refreshWorkspaces();
+        } else if (n === "activewindowv2") {
+            root.activeWindowAddr = data.trim().replace(/^0x/, "");
+            if (fromWatcher)
+                Hyprland.refreshToplevels();
+        } else if (n === "moveworkspace" || n === "moveworkspacev2") {
+            Hyprctl.update(false);
+            if (fromWatcher)
+                Hyprland.refreshWorkspaces();
+        } else if (fromWatcher) {
+            if (n === "configreloaded") {
+                root.configReloaded();
+                root.gesturesRegistered = false;
+                root.reloadDynamicConfs();
+            } else if (["openwindow", "closewindow", "movewindow"].includes(n)) {
+                Hyprland.refreshToplevels();
+                Hyprland.refreshWorkspaces();
+            } else if (n.includes("mon")) {
+                Hyprctl.update();
+                Hyprland.refreshWorkspaces();
+                Hyprland.refreshToplevels();
+            } else if (n.includes("workspace")) {
+                Hyprland.refreshWorkspaces();
+            } else if (n.includes("window") || n.includes("group") || ["pin", "fullscreen", "changefloatingmode", "minimize"].includes(n)) {
+                Hyprland.refreshToplevels();
+            }
+        }
+    }
 
     function dispatch(request: string): void {
         Hyprland.dispatch(request);
@@ -63,6 +215,19 @@ Singleton {
 
     function toggleSpecial(name: string): void {
         dispatch(usingLua ? `hl.dsp.workspace.toggle_special("${name}")` : `togglespecialworkspace ${name}`);
+    }
+
+    // Prefer an existing named/occupied special workspace (e.g. music/communication) over spawning an empty scratchpad `special:special`
+    function togglePreferredSpecial(): void {
+        const candidates = root.workspaces.values.filter(w => w.name.startsWith("special:") && w.name !== "special:minimized");
+        const named = candidates.filter(w => w.name !== "special:special");
+        if (root.lastSpecialWorkspace && named.some(w => w.name === root.lastSpecialWorkspace)) {
+            toggleSpecial(trimWsName(root.lastSpecialWorkspace));
+            return;
+        }
+        const occupied = named.find(w => toplevelsForWs(0, [], w.name).length > 0 || (w.lastIpcObject?.windows ?? 0) > 0);
+        const chosen = occupied ?? named[0] ?? candidates.find(w => w.name === "special:special");
+        toggleSpecial(chosen ? trimWsName(chosen.name) : "special");
     }
 
     // The address as exposed by HyprlandToplevel.address (hex, without the 0x prefix)
@@ -123,7 +288,7 @@ Singleton {
         if (openSpecials.length === 0)
             return;
 
-        const activeSpecial = focusedMonitor?.lastIpcObject?.specialWorkspace?.name ?? "";
+        const activeSpecial = specialNameFor(focusedMonitor);
 
         if (!activeSpecial) {
             if (lastSpecialWorkspace) {
@@ -162,8 +327,16 @@ Singleton {
         return name.startsWith("special:") ? name.slice("special:".length) : name;
     }
 
-    function toplevelsForWs(ws: int, ignoredTags = []): list<HyprlandToplevel> {
-        return toplevels.values.filter(t => t.workspace && t.workspace.id === ws && !isToplevelIgnored(t, ignoredTags));
+    function toplevelsForWs(ws: int, ignoredTags = [], wsName = ""): list<HyprlandToplevel> {
+        return toplevels.values.filter(t => {
+            if (isToplevelIgnored(t, ignoredTags))
+                return false;
+            if (wsName)
+                return t.workspace?.name === wsName || t.lastIpcObject?.workspace?.name === wsName;
+            const tid = t.workspace?.id ?? -1;
+            const ipcId = t.lastIpcObject?.workspace?.id ?? -1;
+            return tid > 0 ? tid === ws : ipcId === ws;
+        });
     }
 
     function isToplevelIgnored(toplevel: HyprlandToplevel, ignoredTags = []): bool {
@@ -182,8 +355,6 @@ Singleton {
 
     // A reload drops the gestures, and reloadDynamicConfs can run more than once around
     // one (Hyprland then complains the repeat is shadowed), so register them once per load
-    property bool gesturesRegistered
-
     function reloadDynamicConfs(): void {
         if (usingLua) {
             const confs = ['eval hl.bind("Caps_Lock", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })', 'eval hl.bind("Num_Lock", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })', 'eval hl.bind("code:66", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })'];
@@ -209,7 +380,23 @@ Singleton {
     }
 
     onUsingLuaChanged: reloadDynamicConfs()
-    Component.onCompleted: reloadDynamicConfs()
+    onMonSpecialNameChanged: {
+        const specialName = specialNameFor(focusedMonitor);
+        if (specialName && specialName.startsWith("special:"))
+            lastSpecialWorkspace = specialName;
+    }
+    Component.onCompleted: {
+        reloadDynamicConfs();
+        syncMonitorsFromHyprctl();
+    }
+
+    Connections {
+        function onMonitorsChanged(): void {
+            root.syncMonitorsFromHyprctl();
+        }
+
+        target: Hyprctl
+    }
 
     // Whether a screen of the shell has no monitor of Hyprland's tracked for it. That happens when a display is plugged in
     // while the shell is running and its add is missed: nothing then knows which workspace the screen is on, so the notch
@@ -235,6 +422,8 @@ Singleton {
     Connections {
         function onRawEvent(event: HyprlandEvent): void {
             const n = event.name;
+            root.handleHyprEvent(n, event.data, false);
+
             if (n.endsWith("v2"))
                 return;
 
@@ -263,9 +452,36 @@ Singleton {
         target: Hyprland
     }
 
+    // Independent socket2 reader so terminal bell storms or startup stalls never drop Hyprland events
+    Process {
+        id: socket2Watcher
+
+        running: true
+        command: [
+            "python3", "-u", "-c",
+            "import os,socket,sys;sig=os.environ.get('HYPRLAND_INSTANCE_SIGNATURE','');rt=os.environ.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}');s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.connect(f'{rt}/hypr/{sig}/.socket2.sock');buf=b''\nwhile True:\n c=s.recv(65536)\n if not c: break\n buf+=c\n while b'\\n' in buf:\n  l,buf=buf.split(b'\\n',1)\n  if not l.startswith(b'bell>>'): sys.stdout.buffer.write(l+b'\\n');sys.stdout.buffer.flush()"
+        ]
+        stdout: SplitParser {
+            onRead: data => {
+                const sep = data.indexOf(">>");
+                if (sep <= 0)
+                    return;
+                root.handleHyprEvent(data.slice(0, sep), data.slice(sep + 2), true);
+            }
+        }
+        onExited: socket2Restart.restart()
+    }
+
+    Timer {
+        id: socket2Restart
+
+        interval: 1000
+        onTriggered: socket2Watcher.running = true
+    }
+
     Connections {
         function onLastIpcObjectChanged(): void {
-            const specialName = root.focusedMonitor?.lastIpcObject?.specialWorkspace?.name;
+            const specialName = root.specialNameFor(root.focusedMonitor);
 
             if (specialName && specialName.startsWith("special:")) {
                 root.lastSpecialWorkspace = specialName;

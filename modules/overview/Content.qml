@@ -24,7 +24,7 @@ Item {
 
     readonly property bool blurred: !!Hypr.options["decoration:blur:enabled"]
     readonly property var monitor: Hypr.monitorFor(screen)
-    readonly property int activeWsId: monitor?.activeWorkspace?.id ?? 1
+    readonly property int activeWsId: Hypr.activeWsIdFor(monitor, screen)
 
     // Ten tiles to a page, in a 2x5 grid
     readonly property int columns: 5

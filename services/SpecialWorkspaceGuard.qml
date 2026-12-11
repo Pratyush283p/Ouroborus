@@ -25,7 +25,7 @@ Singleton {
 
     // The workspace a window pulled out of a special workspace should land on
     function regularWorkspaceOn(monitor: HyprlandMonitor): int {
-        const id = monitor?.activeWorkspace?.id ?? -1;
+        const id = Hypr.activeWsIdFor(monitor);
         return id > 0 ? id : -1;
     }
 
@@ -45,7 +45,7 @@ Singleton {
     onEnabledChanged: {
         if (!enabled)
             for (const m of Hypr.monitors.values) {
-                const name = m.lastIpcObject?.specialWorkspace?.name ?? "";
+                const name = Hypr.specialNameFor(m);
                 if (isSpecial(name))
                     evacuate(name, m);
             }

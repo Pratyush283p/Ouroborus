@@ -44,7 +44,7 @@ Item {
 
     // No tiled windows cover this monitor's desktop (floating ones leave it visible), same rule as the desktop widgets
     readonly property var monitor: Hypr.monitorFor(screen)
-    readonly property bool emptyWorkspace: monitor?.activeWorkspace?.toplevels?.values.every(t => t.lastIpcObject?.floating) ?? true
+    readonly property bool emptyWorkspace: Hypr.isWorkspaceEmpty(monitor, screen)
 
     // The bar's own active-window title sits in the same top-centre spot the notch does, so
     // having both up at once on a workspace with windows would just overlap - this only ever

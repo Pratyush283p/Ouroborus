@@ -57,7 +57,7 @@ Variants {
 
             // Whether tiled (non-floating) windows are covering this monitor's desktop; floating ones leave it visible
             readonly property var monitor: Hypr.monitorFor(win.screen)
-            readonly property bool occupied: !(monitor?.activeWorkspace?.toplevels?.values.every(t => t.lastIpcObject?.floating) ?? true)
+            readonly property bool occupied: !Hypr.isWorkspaceEmpty(monitor, win.screen)
 
             // Smoothed 0..1 visibility, shared so icons and widgets animate in sync
             property real occupiedProg: occupied ? 1 : 0

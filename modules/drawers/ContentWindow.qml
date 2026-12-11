@@ -22,22 +22,14 @@ StyledWindow {
     readonly property ScreenState screenState: ShellState.forScreen(screen)
 
     readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
-    readonly property bool hasSpecialWorkspace: (monitor?.lastIpcObject.specialWorkspace?.name.length ?? 0) > 0
-    readonly property bool hasFullscreenOnNormalWs: monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
-    readonly property bool hasFullscreen: {
-        if (hasSpecialWorkspace) {
-            const specialName = monitor?.lastIpcObject.specialWorkspace?.name;
-            if (!specialName)
-                return false;
-            const specialWs = Hypr.workspaces.values.find(ws => ws.name === specialName);
-            return specialWs?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false;
-        }
-        return hasFullscreenOnNormalWs;
-    }
+    readonly property string specialWorkspaceName: Hypr.specialNameFor(monitor, screen)
+    readonly property bool hasSpecialWorkspace: specialWorkspaceName.length > 0
+    readonly property bool hasFullscreenOnNormalWs: Hypr.hasFullscreenOn(monitor, screen, false)
+    readonly property bool hasFullscreen: hasSpecialWorkspace ? Hypr.hasFullscreenOn(monitor, screen, true) : hasFullscreenOnNormalWs
 
     // On an empty workspace the bar's middle stretch can be dropped so the wallpaper shows through
     // (config bar.hideMiddleOnDesktop). Floating windows don't count as covering the desktop.
-    readonly property bool desktopEmpty: monitor?.activeWorkspace?.toplevels?.values.every(t => t.lastIpcObject?.floating) ?? true
+    readonly property bool desktopEmpty: Hypr.isWorkspaceEmpty(monitor, screen)
     readonly property bool middleHidden: contentItem.Config.bar.hideMiddleOnDesktop && desktopEmpty && bar.hasMiddle && !hasFullscreen
     property real middleProg: middleHidden ? 1 : 0
     // Vertical offset for a panel hanging from the top or bottom edge: while the bar's middle is cut away the
@@ -79,7 +71,7 @@ StyledWindow {
         if (focusGrab.active || panels.popouts.isDetached)
             return 0;
 
-        if (monitor?.lastIpcObject.specialWorkspace?.name || monitor?.activeWorkspace?.toplevels.values.length > 0)
+        if (hasSpecialWorkspace || Hypr.toplevelsForWs(Hypr.activeWsIdFor(monitor, screen)).length > 0)
             return 0;
 
         const thresholds = [];

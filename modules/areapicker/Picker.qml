@@ -44,12 +44,10 @@ Item {
         if (!mon)
             return [];
 
-        const special = mon.lastIpcObject?.specialWorkspace;
-        const wsId = special?.name ? special.id : mon.activeWorkspace?.id;
-        if (wsId === undefined)
-            return [];
+        const specialName = Hypr.specialNameFor(mon, screen);
+        const wsId = specialName ? 0 : Hypr.activeWsIdFor(mon, screen);
 
-        return Hypr.toplevelsForWs(wsId).sort((a, b) => {
+        return Hypr.toplevelsForWs(wsId, [], specialName).sort((a, b) => {
             // Pinned first, then fullscreen, then floating, then any other
             const ac = a?.lastIpcObject;
             const bc = b?.lastIpcObject;

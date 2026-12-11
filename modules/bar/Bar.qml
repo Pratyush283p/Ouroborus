@@ -134,10 +134,10 @@ ColumnLayout {
             // Workspace scroll. With special workspaces switched off there is nothing to leave,
             // so the wheel always scrolls the normal workspaces instead
             const mon = Hypr.monitorFor(screen);
-            const specialWs = Config.bar.workspaces.specialWorkspaces ? mon?.lastIpcObject?.specialWorkspace?.name : "";
-            if (specialWs?.length > 0)
+            const specialWs = Config.bar.workspaces.specialWorkspaces ? Hypr.specialNameFor(mon, screen) : "";
+            if (specialWs.length > 0)
                 Hypr.dispatch(Hypr.usingLua ? `hl.dsp.workspace.toggle_special("${specialWs.slice(8)}")` : `togglespecialworkspace ${specialWs.slice(8)}`);
-            else if (angleDelta.y < 0 || (mon?.activeWorkspace?.id ?? 0) > 1)
+            else if (angleDelta.y < 0 || Hypr.activeWsIdFor(mon, screen) > 1)
                 Hypr.dispatch(Hypr.usingLua ? `hl.dsp.focus({ workspace = "r${angleDelta.y > 0 ? "-" : "+"}1" })` : `workspace r${angleDelta.y > 0 ? "-" : "+"}1`);
         } else if (y < screen.height / 2) {
             if (Config.bar.scrollActions.volume) {

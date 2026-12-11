@@ -32,7 +32,7 @@ Singleton {
 
     function hasFullscreen(): bool {
         for (const monitor of Hypr.monitors.values) {
-            if (monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1))
+            if (Hypr.hasFullscreenOn(monitor, null, false))
                 return true;
         }
         return false;

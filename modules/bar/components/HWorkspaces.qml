@@ -18,7 +18,7 @@ StyledRect {
     required property bool fullscreen
 
     readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
-    readonly property int activeWsId: monitor?.activeWorkspace?.id ?? 1
+    readonly property int activeWsId: Hypr.activeWsIdFor(monitor, screen)
     readonly property int shown: Math.max(1, Config.bar.workspaces.shown)
     readonly property int displayType: Config.bar.workspaces.displayType
     readonly property bool showWindows: Config.bar.workspaces.showWindows && Config.bar.workspaces.maxWindowIcons > 0
@@ -37,7 +37,7 @@ StyledRect {
 
         const allMonitors = !Config.bar.workspaces.perMonitor;
         const ignoredTags = GlobalConfig.bar.workspaces.ignoredTags;
-        const workspaces = Hypr.workspaces.values.filter(w => w.id > 0 && (allMonitors || w.monitor === root.monitor) && (w.id === activeWsId || w.toplevels.values.some(t => !Hypr.isToplevelIgnored(t, ignoredTags))));
+        const workspaces = Hypr.workspaces.values.filter(w => w.id > 0 && (allMonitors || w.monitor === root.monitor) && (w.id === activeWsId || w.toplevels.values.some(t => !Hypr.isToplevelIgnored(t, ignoredTags)) || Hypr.toplevelsForWs(w.id, ignoredTags).length > 0));
         const currentIdx = workspaces.findIndex(w => w.id === activeWsId);
         if (currentIdx < 0)
             return [];
@@ -156,7 +156,7 @@ StyledRect {
                         } else if (!focusedHere)
                             Hypr.focusMonitor(name);
                         else if (Config.bar.workspaces.specialWorkspaces)
-                            Hypr.toggleSpecial("special");
+                            Hypr.togglePreferredSpecial();
                     }
                 }
 

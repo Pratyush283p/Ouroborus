@@ -16,12 +16,12 @@ Item {
     required property HyprlandMonitor monitor
     required property ShellScreen screen
 
-    readonly property int activeSpecialId: monitor?.lastIpcObject.specialWorkspace?.id ?? 0
-    readonly property var wsIds: {
+    readonly property string activeSpecialName: Hypr.specialNameFor(monitor, screen)
+    readonly property var wsNames: {
         const allMonitors = !Config.bar.workspaces.perMonitor;
-        return Hypr.workspaces.values.filter(w => w.name.startsWith("special:") && (allMonitors || w.monitor === root.monitor)).map(w => w.id);
+        return Hypr.workspaces.values.filter(w => w.name.startsWith("special:") && (allMonitors || !w.monitor || w.monitor === root.monitor)).map(w => w.name);
     }
-    readonly property int activeIdx: wsIds.indexOf(activeSpecialId)
+    readonly property int activeIdx: wsNames.indexOf(activeSpecialName)
     readonly property real maxViewY: Math.max(0, view.contentHeight - height)
 
     readonly property Workspace activeWs: {
@@ -159,12 +159,14 @@ Item {
         onContentHeightChanged: root.ensureVisible()
 
         model: ScriptModel {
-            values: root.wsIds
+            values: root.wsNames
         }
 
         delegate: Workspace {
-            activeWsId: root.activeSpecialId
-            ws: modelData
+            activeWsId: root.activeIdx >= 0 ? (-1 - root.activeIdx) : 0
+            activeWsName: root.activeSpecialName
+            ws: -1 - index
+            wsName: modelData
             monitor: root.monitor
             screen: root.screen
             offMonitorColour: Colours.palette.m3outline
@@ -233,11 +235,11 @@ Item {
             }
 
             if (ws) {
-                const match = Hypr.workspaces.values.find(w => w.id === ws.ws);
-                if (match)
-                    Hypr.toggleSpecial(Hypr.trimWsName(match.name));
+                const targetName = ws.wsName || Hypr.workspaces.values.find(w => w.id === ws.ws)?.name || "";
+                if (targetName)
+                    Hypr.toggleSpecial(Hypr.trimWsName(targetName));
             } else {
-                Hypr.toggleSpecial("special");
+                Hypr.toggleSpecial(root.activeSpecialName ? Hypr.trimWsName(root.activeSpecialName) : "special");
             }
         }
     }
