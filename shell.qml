@@ -76,7 +76,7 @@ ShellRoot {
     NotepadPopout {}
     AiChatPopout {}
     Dock {
-        id: dock
+        id: appWheel
     }
     WindowSwitcher {
         id: windowSwitcher
@@ -88,7 +88,7 @@ ShellRoot {
     // Daemons
     Shortcuts {
         windowSwitcher: windowSwitcher
-        dock: dock
+        dock: appWheel
     }
     BatteryMonitor {}
     IdleMonitors {

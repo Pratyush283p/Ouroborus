@@ -13,7 +13,11 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | Wallpapers, crop, and Skwd widgets | `services/Wallpapers.qml`, `modules/nexus/pages/wallandstyle/`, `scripts/skwd-apply-wallpaper.py`, `scripts/skwd-wall/` |
 | Wallpaper colors | `services/Colours.qml` |
 | Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml`, `scripts/infinite-desktop-v2/` |
-| Dock and launcher | `modules/dock/`, `modules/launcher/` |
+| App tree and launcher commands | `modules/launcher/LauncherTrie.qml`, `modules/launcher/TrieStage.qml`, `modules/launcher/AppTrie.js`, `modules/launcher/Content.qml` |
+| Pinned app wheel | `modules/dock/Dock.qml`, `services/DockState.qml`, `scripts/app-wheel-bindings.lua`, `modules/nexus/pages/LayoutPage.qml` |
+| Desktop widgets | `utils/WidgetCatalog.qml`, `modules/background/DesktopWidgets.qml`, `modules/background/widgets/` |
+| Floating desktop lyrics | `modules/background/widgets/FloatingLyrics.qml`, `modules/background/widgets/LyricsCard.qml`, `modules/dashboard/media/LyricsClock.qml` |
+| Skwd Deck, Fan, and Carousel | `scripts/skwd-wall/skwd-picker-presentations.patch`, `scripts/skwd-apply-wallpaper.py` |
 | Screenshots | `modules/areapicker/`, `daemons/Shortcuts.qml` |
 | CPU and thermal cards | `services/Sensors.qml`, `services/WidgetData.qml`, `modules/background/widgets/ThermalCard.qml`, `modules/dashboard/performance/` |
 | Installer and shell updates | `install.sh`, `scripts/shell_update_engine.py` |

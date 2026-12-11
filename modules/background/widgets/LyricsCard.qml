@@ -51,8 +51,10 @@ WidgetCard {
 
     // The wide styles (LyricsLineView.qml, LyricsHighlightView.qml) draw their own context in place of the
     // header, since a card two cells tall has no room for one
-    readonly property string style: ["line", "highlight"].includes(lyrics.variant) ? lyrics.variant : ""
+    readonly property string style: ["line", "highlight", "floating"].includes(lyrics.variant) ? lyrics.variant : ""
     readonly property bool classic: lyrics.style === ""
+
+    frameVisible: lyrics.style !== "floating"
 
     title: lyrics.classic ? Tr.tr("Lyrics") : ""
     icon: lyrics.classic ? "lyrics" : ""
@@ -61,7 +63,7 @@ WidgetCard {
     // MPRIS positions only move when asked, so without this the line would never advance. Paused playback
     // holds still, which costs nothing while the desktop is sitting there
     Timer {
-        running: lyrics.source.isPlaying
+        running: lyrics.visible && lyrics.source.isPlaying
         interval: GlobalConfig.dashboard.mediaUpdateInterval
         triggeredOnStart: true
         repeat: true
@@ -176,10 +178,24 @@ WidgetCard {
     Loader {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        active: !lyrics.classic
+        active: !lyrics.classic && lyrics.style !== "floating"
         visible: active
 
         sourceComponent: lyrics.style === "line" ? lineStyle : highlightStyle
+    }
+
+    Loader {
+        Layout.fillWidth: true
+        active: lyrics.style === "floating"
+        visible: active
+        sourceComponent: FloatingLyrics {
+            preview: lyrics.preview
+            editing: lyrics.gridHost?.editMode ?? false
+            position: lyrics.clock.position * 1000
+            playing: lyrics.source.isPlaying
+            paused: lyrics.source.available && !playing
+            place: lyrics.gridHost ? (lyrics.x + lyrics.width / 2) / Math.max(1, lyrics.gridHost.width) : 0.5
+        }
     }
 
     Component {

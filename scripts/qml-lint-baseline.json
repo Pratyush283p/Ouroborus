@@ -118,6 +118,9 @@
   "modules/background/widgets/FetchCard.qml": {
     "section-order": 2
   },
+  "modules/background/widgets/FloatingLyrics.qml": {
+    "section-order": 11
+  },
   "modules/background/widgets/LyricsHighlightView.qml": {
     "blank-before-close-brace": 1
   },
@@ -234,9 +237,15 @@
     "missing-section-separator": 7,
     "section-order": 7
   },
+  "modules/launcher/LauncherTrie.qml": {
+    "section-order": 39
+  },
   "modules/launcher/LockThemeList.qml": {
     "missing-section-separator": 4,
     "section-order": 4
+  },
+  "modules/launcher/TrieNode.qml": {
+    "section-order": 15
   },
   "modules/launcher/WallpaperList.qml": {
     "missing-section-separator": 7,

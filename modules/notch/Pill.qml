@@ -35,6 +35,8 @@ Item {
     property bool downloadsTucked
     property bool recordingTucked
 
+    property bool showLyrics: true
+
     readonly property string trackTitle: root.local ? Music.title : Players.recentPlayer?.trackTitle ?? ""
     readonly property string trackArtist: root.local ? Music.artist : Players.recentPlayer?.trackArtist ?? ""
 
@@ -498,7 +500,7 @@ Item {
 
             // Synced lyrics in standing notch
             NotchLyrics {
-                visible: root.showMedia && !root.tight
+                visible: root.showLyrics && root.showMedia && !root.tight
                 Layout.alignment: Qt.AlignVCenter
                 trackTitle: root.trackTitle
                 trackArtist: root.trackArtist
@@ -634,6 +636,7 @@ Item {
 
             // Divider before Lyrics
             Rectangle {
+                visible: root.showLyrics
                 width: 1
                 height: 28
                 color: Qt.alpha(Colours.palette.m3outlineVariant, 0.4)
@@ -642,6 +645,7 @@ Item {
 
             // 2. The Centerpiece: Expanded Live Lyrics
             NotchLyrics {
+                visible: root.showLyrics
                 expanded: true
                 trackTitle: root.trackTitle
                 trackArtist: root.trackArtist

@@ -26,8 +26,8 @@ PageBase {
         },
         {
             id: "dock",
-            label: Tr.tr("App dock"),
-            icon: "apps",
+            label: Tr.tr("App wheel"),
+            icon: "cyclone",
             kind: "panel"
         },
         {
@@ -94,7 +94,7 @@ PageBase {
 
     readonly property var defaults: ({
             bar: "left",
-            dock: "bottom",
+            dock: "center",
             launcher: "bottom-center",
             dashboard: "top-center",
             notch: "top-center",
@@ -143,8 +143,9 @@ PageBase {
     function slotsFor(id: string): var {
         switch (id) {
         case "bar":
-        case "dock":
             return ["left", "right", "top", "bottom"];
+        case "dock":
+            return DockState.positions;
         case "launcher":
         case "dashboard":
             return ["top-start", "top-center", "top-end", "bottom-start", "bottom-center", "bottom-end"];
@@ -297,18 +298,20 @@ PageBase {
         if (id === "dock") {
             const r = inner;
             const m = 6;
-            const dThick = Math.max(12, Math.round(t * 0.85));
-            const hSpan = Math.min(r.w - m * 2, w * 0.34);
-            const vSpan = Math.min(r.h - m * 2, h * 0.42);
+            const diameter = Math.min(r.w, r.h) * 0.27;
+            const cx = r.x + (r.w - diameter) / 2;
+            const cy = r.y + (r.h - diameter) / 2;
             switch (slot) {
             case "top":
-                return Qt.rect(r.x + (r.w - hSpan) / 2, r.y + m, hSpan, dThick);
+                return Qt.rect(cx, r.y + m, diameter, diameter);
+            case "bottom":
+                return Qt.rect(cx, r.y + r.h - m - diameter, diameter, diameter);
             case "left":
-                return Qt.rect(r.x + m, r.y + (r.h - vSpan) / 2, dThick, vSpan);
+                return Qt.rect(r.x + m, cy, diameter, diameter);
             case "right":
-                return Qt.rect(r.x + r.w - m - dThick, r.y + (r.h - vSpan) / 2, dThick, vSpan);
+                return Qt.rect(r.x + r.w - m - diameter, cy, diameter, diameter);
             default:
-                return Qt.rect(r.x + (r.w - hSpan) / 2, r.y + r.h - m - dThick, hSpan, dThick);
+                return Qt.rect(cx, cy, diameter, diameter);
             }
         }
 

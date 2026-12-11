@@ -27,11 +27,25 @@ Scope {
     CustomShortcut {
         // qmllint enable unresolved-type
         name: "dock"
-        description: "Toggle floating app dock"
+        description: "Enable or disable the app wheel"
         onPressed: {
             DockState.toggle();
-            Toaster.toast(qsTr("App Dock"), DockState.enabled ? qsTr("Enabled") : qsTr("Disabled"), "dock_to_bottom", Toast.Info);
+            Toaster.toast(qsTr("App wheel"), DockState.enabled ? qsTr("Enabled") : qsTr("Disabled"), "cyclone", Toast.Info);
         }
+    }
+
+    CustomShortcut {
+        name: "dockWheel"
+        description: "Open app wheel"
+        onPressed: root.dock?.toggle()
+    }
+
+    IpcHandler {
+        function toggle(): void {
+            root.dock?.toggle();
+        }
+
+        target: "dock"
     }
 
     CustomShortcut {
@@ -473,6 +487,8 @@ Scope {
     IpcHandler {
         function open(query: string): void {
             const screenState = ShellState.forActive();
+            if (!screenState)
+                return;
             if (query !== undefined && query !== null && query !== "") {
                 screenState.launcherSearchRequest = query;
             }
@@ -481,7 +497,8 @@ Scope {
 
         function close(): void {
             const screenState = ShellState.forActive();
-            screenState.launcher = false;
+            if (screenState)
+                screenState.launcher = false;
         }
 
         target: "launcher"

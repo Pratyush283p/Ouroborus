@@ -1,198 +1,296 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Caelestia
+import Quickshell.Widgets
 import Caelestia.Config
 import qs.components
 import qs.components.containers
-import qs.components.controls
-import qs.components.effects
 import qs.services
-import qs.utils
 
-// Floating auto-hide Material 3 dock (inspired by Anserin dock).
 Variants {
     id: root
 
-    property bool enabled: DockState.enabled
-    readonly property var pinnedApps: DockState.pinnedApps
-    readonly property string position: DockState.position
+    property ShellScreen targetScreen
+    readonly property bool opened: targetScreen !== null
 
-    model: root.enabled ? Quickshell.screens : []
+    property Connections wheelConnection: Connections {
+        function onWheelRequested(screen: ShellScreen): void {
+            root.toggle(screen);
+        }
+
+        target: DockState
+    }
+
+    function toggle(screen = null): void {
+        if (opened) {
+            targetScreen = null;
+        } else if (DockState.enabled) {
+            targetScreen = screen ?? Quickshell.screens.find(screen => Hypr.monitorFor(screen)?.focused) ?? Quickshell.screens[0] ?? null;
+        }
+    }
+
+    model: root.opened && DockState.enabled ? [root.targetScreen] : []
 
     delegate: StyledWindow {
         id: win
 
         required property ShellScreen modelData
+        readonly property var apps: DockState.pinnedApps
+        readonly property int pageSize: 10
+        readonly property int pages: Math.max(1, Math.ceil(apps.length / pageSize))
+        property int page: 0
+        property int selected: 0
+        readonly property var entries: apps.slice(page * pageSize, (page + 1) * pageSize)
 
-        property bool revealHover: false
-        readonly property bool launcherOpen: ShellState.anyLauncherOpen()
-        readonly property string edge: root.position
-        readonly property bool isVertical: edge === "left" || edge === "right"
-        readonly property bool shown: win.revealHover && !win.launcherOpen
-
-        Timer {
-            id: initialRevealTimer
-
-            interval: 2000
-            onTriggered: {
-                if (!hoverTarget.containsMouse)
-                    win.revealHover = false;
-            }
+        function launch(index: int): void {
+            const name = entries[index];
+            if (!name)
+                return;
+            const entry = DesktopEntries.heuristicLookup(name);
+            const ids = [name, entry?.id, entry?.startupClass].filter(Boolean).map(value => value.toLowerCase().replace(/\.desktop$/, ""));
+            const window = Hypr.toplevels.values.find(t => ids.includes((t.lastIpcObject?.class ?? "").toLowerCase()));
+            root.targetScreen = null;
+            if (window?.address)
+                Hypr.focusWindow(window.address);
+            else if (entry)
+                entry.execute();
+            else
+                Quickshell.execDetached([name]);
         }
 
-        Component.onCompleted: {
-            revealHover = true;
-            initialRevealTimer.restart();
-        }
-
-        onEdgeChanged: {
-            revealHover = true;
-            initialRevealTimer.restart();
+        function step(direction: int): void {
+            if (apps.length === 0)
+                return;
+            const index = (page * pageSize + selected + direction + apps.length) % apps.length;
+            page = Math.floor(index / pageSize);
+            selected = index % pageSize;
         }
 
         screen: modelData
         name: "dock"
-        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        anchors.top: edge === "top" || isVertical
-        anchors.bottom: edge === "bottom" || isVertical
-        anchors.left: edge === "left" || !isVertical
-        anchors.right: edge === "right" || !isVertical
-        implicitWidth: isVertical ? 74 : 0
-        implicitHeight: isVertical ? 0 : 74
-        mask: Region {
-            item: hoverTarget
-        }
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        anchors.top: true
+        anchors.bottom: true
+        anchors.left: true
+        anchors.right: true
 
-        MouseArea {
-            id: hoverTarget
+        Item {
+            anchors.fill: parent
+            focus: true
+            Keys.onEscapePressed: root.targetScreen = null
+            Keys.onTabPressed: root.targetScreen = null
+            Keys.onLeftPressed: win.step(-1)
+            Keys.onUpPressed: win.step(-1)
+            Keys.onRightPressed: win.step(1)
+            Keys.onDownPressed: win.step(1)
+            Keys.onReturnPressed: win.launch(win.selected)
+            Keys.onEnterPressed: win.launch(win.selected)
 
-            x: win.edge === "right" ? win.width - width : (win.isVertical ? 0 : (win.width - width) / 2)
-            y: win.edge === "bottom" ? win.height - height : (win.isVertical ? (win.height - height) / 2 : 0)
-            width: win.isVertical ? (win.revealHover ? win.width : Tokens.padding.medium) : (pill.width + Tokens.padding.medium * 2)
-            height: win.isVertical ? (pill.height + Tokens.padding.medium * 2) : (win.revealHover ? win.height : Tokens.padding.medium)
-            hoverEnabled: true
-            onEntered: win.revealHover = true
-            onExited: win.revealHover = false
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.rgba(0.03, 0.04, 0.08, 0.47)
+            }
 
-            StyledRect {
-                id: pill
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.targetScreen = null
+            }
 
-                property real slideOffset: win.shown ? Tokens.padding.medium : -(win.isVertical ? width : height)
+            Item {
+                id: wheel
 
-                x: win.edge === "left" ? slideOffset : (win.edge === "right" ? parent.width - width - slideOffset : (parent.width - width) / 2)
-                y: win.edge === "top" ? slideOffset : (win.edge === "bottom" ? parent.height - height - slideOffset : (parent.height - height) / 2)
-                width: win.isVertical ? 54 : (row.implicitWidth + Tokens.padding.medium * 2)
-                height: win.isVertical ? (row.implicitHeight + Tokens.padding.medium * 2) : 54
-                radius: 27
-                color: Colours.tPalette.m3surfaceContainer
-                border.width: 1
-                border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
+                readonly property real diameter: Math.min(480, parent.width - 64, parent.height - 64)
+                readonly property real orbit: diameter * 0.357
 
-                Behavior on slideOffset {
+                function choosePoint(x: real, y: real): void {
+                    const dx = x - width / 2;
+                    const dy = y - height / 2;
+                    if (!win.entries.length || Math.hypot(dx, dy) < orbit * 0.38)
+                        return;
+                    const angle = Math.atan2(dx, -dy);
+                    win.selected = (Math.round(angle * win.entries.length / (2 * Math.PI)) + win.entries.length) % win.entries.length;
+                }
+
+                width: diameter
+                height: diameter
+                x: DockState.position === "left" ? 32 : DockState.position === "right" ? parent.width - width - 32 : (parent.width - width) / 2
+                y: DockState.position === "top" ? 32 : DockState.position === "bottom" ? parent.height - height - 32 : (parent.height - height) / 2
+                transformOrigin: Item.Center
+                scale: 0.55
+                opacity: 0
+
+                Component.onCompleted: {
+                    scale = 1;
+                    opacity = 1;
+                }
+
+                Behavior on scale {
                     enabled: PowerSaving.animations
 
-                    NumberAnimation {
-                        duration: 220
-                        easing.type: Easing.OutCubic
+                    NumberAnimation { duration: 260; easing.type: Easing.OutBack }
+                }
+                Behavior on opacity {
+                    enabled: PowerSaving.animations
+
+                    NumberAnimation { duration: 160 }
+                }
+
+                Repeater {
+                    model: [0.91, 0.77, 0.62]
+
+                    Rectangle {
+                        required property real modelData
+
+                        anchors.centerIn: wheel
+                        width: wheel.width * modelData
+                        height: width
+                        radius: width / 2
+                        color: modelData === 0.91 ? Qt.alpha(Colours.palette.m3surface, 0.92) : "transparent"
+                        border.width: modelData === 0.77 ? 2 : 1
+                        border.color: Qt.alpha(Colours.palette.m3primary, modelData === 0.77 ? 0.38 : 0.24)
                     }
                 }
 
-                Elevation {
-                    z: -1
+                Canvas {
+                    readonly property int selection: win.selected
+                    readonly property int sectors: win.entries.length
+                    readonly property color accent: Colours.palette.m3primary
+
                     anchors.fill: parent
-                    radius: parent.radius
-                    visible: PowerSaving.shadows
-                    level: 3
+
+                    onSelectionChanged: requestPaint()
+                    onSectorsChanged: requestPaint()
+                    onAccentChanged: requestPaint()
+                    onWidthChanged: requestPaint()
+                    onHeightChanged: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.clearRect(0, 0, width, height);
+                        if (!sectors)
+                            return;
+                        const center = width / 2;
+                        const inner = width * 0.24;
+                        const outer = width * 0.44;
+                        const slice = Math.PI * 2 / sectors;
+                        for (let i = 0; i < sectors; i++) {
+                            const a = i * slice - Math.PI / 2;
+                            const start = a - slice * 0.43;
+                            const end = a + slice * 0.43;
+                            ctx.beginPath();
+                            ctx.arc(center, center, outer, start, end);
+                            ctx.arc(center, center, inner, end, start, true);
+                            ctx.closePath();
+                            ctx.fillStyle = Qt.alpha(accent, selection === i ? 0.26 : 0.05);
+                            ctx.strokeStyle = Qt.alpha(accent, selection === i ? 0.74 : 0.15);
+                            ctx.lineWidth = selection === i ? 2 : 1;
+                            ctx.fill();
+                            ctx.stroke();
+                        }
+                    }
                 }
 
-                GridLayout {
-                    id: row
+                MouseArea {
+                    anchors.fill: parent
+                    onPositionChanged: event => {
+                        if (pressed)
+                            wheel.choosePoint(event.x, event.y);
+                    }
+                    onReleased: win.launch(win.selected)
+                    onWheel: event => win.step(event.angleDelta.y > 0 ? -1 : 1)
+                }
 
+                Rectangle {
                     anchors.centerIn: parent
-                    columns: win.isVertical ? 1 : Math.max(1, root.pinnedApps.length)
-                    rows: win.isVertical ? Math.max(1, root.pinnedApps.length) : 1
-                    rowSpacing: Tokens.spacing.small
-                    columnSpacing: Tokens.spacing.small
+                    width: wheel.diameter * 0.43
+                    height: width
+                    radius: width / 2
+                    color: Colours.palette.m3surfaceContainerHigh
+                    border.width: 1
+                    border.color: Qt.alpha(Colours.palette.m3primary, 0.5)
 
-                    Repeater {
-                        model: root.pinnedApps
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width - 28
+                        spacing: 10
 
-                        Item {
-                            id: appItem
+                        MaterialIcon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "cyclone"
+                            color: Colours.palette.m3primary
+                            fontStyle: Tokens.font.icon.medium
+                        }
 
-                            required property string modelData
-                            readonly property var entry: DesktopEntries.heuristicLookup(modelData)
-                            readonly property string iconName: entry?.icon ?? modelData
-                            readonly property string iconSource: Quickshell.hasThemeIcon(iconName) ? Quickshell.iconPath(iconName) : ""
-                            readonly property bool running: [...Hypr.toplevels.values].some(t => {
-                                const cls = (t.lastIpcObject?.class ?? "").toLowerCase();
-                                const target = modelData.toLowerCase();
-                                const sc = (entry?.startupClass ?? "").toLowerCase();
-                                return (cls && cls.includes(target)) || (sc && cls.includes(sc));
-                            })
+                        StyledText {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: win.entries.length ? DesktopEntries.heuristicLookup(win.entries[win.selected])?.name ?? win.entries[win.selected] ?? "" : qsTr("No pinned apps")
+                            font: Tokens.font.title.small
+                            elide: Text.ElideRight
+                        }
 
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 42
+                        StyledText {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: win.pages > 1
+                            text: qsTr("%1 / %2").arg(win.page + 1).arg(win.pages)
+                            color: Colours.palette.m3onSurfaceVariant
+                            font: Tokens.font.label.small
+                        }
+                    }
+                }
 
-                            Image {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.top: parent.top
-                                anchors.topMargin: hoverArea.containsMouse ? 0 : 4
-                                width: 32
-                                height: 32
-                                source: appItem.iconSource
-                                visible: source !== ""
-                                asynchronous: true
+                Repeater {
+                    model: win.entries
 
-                                Behavior on anchors.topMargin {
-                                    enabled: PowerSaving.animations
+                    Rectangle {
+                        id: item
 
-                                    NumberAnimation {
-                                        duration: 140
-                                    }
+                        required property string modelData
+                        required property int index
+                        readonly property bool chosen: index === win.selected
+                        readonly property real angle: index * 2 * Math.PI / Math.max(1, win.entries.length)
+                        readonly property real distance: wheel.orbit + (chosen ? 9 : 0)
+                        readonly property var desktopEntry: DesktopEntries.heuristicLookup(modelData)
+
+                        width: wheel.diameter * 0.145
+                        height: width
+                        x: wheel.width / 2 + Math.sin(angle) * distance - width / 2
+                        y: wheel.height / 2 - Math.cos(angle) * distance - height / 2
+                        radius: width / 2
+                        scale: chosen ? 1.18 : 1
+                        color: chosen ? Colours.palette.m3primaryContainer : Colours.palette.m3surfaceContainerHighest
+                        border.width: chosen ? 2 : 1
+                        border.color: chosen ? Colours.palette.m3primary : Colours.palette.m3outlineVariant
+
+                        Behavior on scale {
+                            enabled: PowerSaving.animations
+
+                            NumberAnimation { duration: 175; easing.type: Easing.OutBack }
+                        }
+
+                        IconImage {
+                            anchors.centerIn: parent
+                            implicitSize: parent.width * 0.53
+                            source: Quickshell.iconPath(item.desktopEntry?.icon ?? item.modelData, "application-x-executable")
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: win.selected = item.index
+                            onPositionChanged: event => {
+                                if (pressed) {
+                                    const at = mapToItem(wheel, event.x, event.y);
+                                    wheel.choosePoint(at.x, at.y);
                                 }
                             }
-
-                            MaterialIcon {
-                                anchors.centerIn: parent
-                                visible: appItem.iconSource === ""
-                                text: "apps"
-                                fontStyle: Tokens.font.icon.medium
-                                color: Colours.palette.m3onSurface
-                            }
-
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                width: appItem.running ? 14 : 0
-                                height: 3
-                                radius: 1.5
-                                color: Colours.palette.m3primary
-                                visible: appItem.running
-                            }
-
-                            MouseArea {
-                                id: hoverArea
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    const match = [...Hypr.toplevels.values].find(t => (t.lastIpcObject?.class ?? "").toLowerCase().includes(appItem.modelData.toLowerCase()));
-                                    if (match?.address)
-                                        Hypr.focusWindow(match.address);
-                                    else if (appItem.entry)
-                                        appItem.entry.execute();
-                                    else
-                                        Quickshell.execDetached([appItem.modelData]);
-                                }
-                            }
+                            onReleased: win.launch(win.selected)
+                            onWheel: event => win.step(event.angleDelta.y > 0 ? -1 : 1)
                         }
                     }
                 }

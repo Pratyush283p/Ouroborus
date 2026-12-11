@@ -14,6 +14,7 @@ Singleton {
 
     readonly property bool dashboardOpen: ShellState.anyDashboardOpen()
     readonly property bool enabled: GlobalConfig.dashboard.performance.graphView && !PowerSaving.pauseGraph && !GameMode.enabled
+    readonly property bool activeSampling: root.enabled && root.dashboardOpen
     readonly property int interval: GlobalConfig.dashboard.resourceUpdateInterval
     readonly property int historySeconds: 120
     readonly property int capacity: Math.ceil(historySeconds * 1000 / interval)
@@ -79,8 +80,6 @@ Singleton {
         }
     }
 
-    readonly property bool activeSampling: root.enabled && root.dashboardOpen
-
     ServiceRef {
         service: root.activeSampling ? Cpu : null
     }
@@ -99,6 +98,7 @@ Singleton {
 
     Timer {
         id: sampleTimer
+
         interval: root.interval
         running: root.activeSampling
         repeat: true

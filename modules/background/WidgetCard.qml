@@ -64,24 +64,24 @@ DesktopCard {
     Binding {
         target: root
         property: "x"
-        when: !root.preview
-        value: root.held ? root.gridHost.pointer.x - root.gridHost.grab.x : root.slot.col * WidgetGrid.unit
+        when: !!root.slot
+        value: root.held ? root.gridHost.pointer.x - root.gridHost.grab.x : (root.slot?.col ?? 0) * WidgetGrid.unit
         restoreMode: Binding.RestoreNone
     }
 
     Binding {
         target: root
         property: "y"
-        when: !root.preview
-        value: root.held ? root.gridHost.pointer.y - root.gridHost.grab.y : root.slot.row * WidgetGrid.unit
+        when: !!root.slot
+        value: root.held ? root.gridHost.pointer.y - root.gridHost.grab.y : (root.slot?.row ?? 0) * WidgetGrid.unit
         restoreMode: Binding.RestoreNone
     }
 
     Binding {
         target: root
         property: "width"
-        when: !root.preview
-        value: root.slot.w * WidgetGrid.unit - WidgetGrid.gap
+        when: !!root.slot
+        value: (root.slot?.w ?? 0) * WidgetGrid.unit - WidgetGrid.gap
         restoreMode: Binding.RestoreNone
     }
 
@@ -90,8 +90,8 @@ DesktopCard {
     Binding {
         target: root
         property: "height"
-        when: !root.preview
-        value: Math.max(root.slot.h, Math.ceil((root.implicitHeight + WidgetGrid.gap) / WidgetGrid.unit)) * WidgetGrid.unit - WidgetGrid.gap
+        when: !!root.slot
+        value: Math.max((root.slot?.h ?? 0), Math.ceil((root.implicitHeight + WidgetGrid.gap) / WidgetGrid.unit)) * WidgetGrid.unit - WidgetGrid.gap
         restoreMode: Binding.RestoreNone
     }
 }

@@ -288,10 +288,22 @@ Singleton {
             ]
         },
         {
+            id: "quote",
+            name: Tr.tr("Fortune"),
+            icon: "format_quote",
+            types: [{ id: "default", name: Tr.tr("Quote"), height: 5, width: 10 }]
+        },
+        {
             id: "lyrics",
             name: Tr.tr("Lyrics"),
             icon: "lyrics",
             types: [
+                {
+                    id: "floating",
+                    name: Tr.tr("Floating synced lyrics"),
+                    height: 4,
+                    width: 16
+                },
                 {
                     id: "default",
                     name: Tr.tr("Synced lyrics"),

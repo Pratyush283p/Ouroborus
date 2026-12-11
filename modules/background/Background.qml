@@ -8,6 +8,7 @@ import Caelestia.Config
 import qs.components
 import qs.components.containers
 import qs.services
+import qs.modules.background.widgets
 
 Variants {
     model: Screens.screens.filter(s => GlobalConfig.forScreen(s.name).background.enabled)
@@ -95,6 +96,12 @@ Variants {
                     state.launcherSearchRequest = `${GlobalConfig.launcher.actionPrefix}wallpaper `;
                     state.launcher = true;
                 }
+            }
+
+            TapHandler {
+                acceptedButtons: Qt.MiddleButton
+                enabled: !insets.occupied && DockState.enabled
+                onTapped: DockState.wheelRequested(win.modelData)
             }
 
             Loader {

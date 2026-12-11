@@ -14,6 +14,7 @@ Item {
     // What the card blurs to see through itself. Null in the Add-widget previews, which are not drawn
     // over the wallpaper and so turn `blur` off as well (see WidgetCard.qml)
     property Item wallpaper: null
+    property bool frameVisible: true
     property string title
     property string icon
     property real plateOpacity: GlobalConfig.background.desktopWidgets.opacity
@@ -52,7 +53,7 @@ Item {
     onParentChanged: updateOrigin()
     Component.onCompleted: updateOrigin()
 
-    layer.enabled: PowerSaving.shadows
+    layer.enabled: root.frameVisible && PowerSaving.shadows
     layer.effect: MultiEffect {
         shadowEnabled: true
         shadowColor: Colours.palette.m3shadow
@@ -63,7 +64,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: root.blur
+        active: root.frameVisible && root.blur
 
         sourceComponent: MultiEffect {
             source: ShaderEffectSource {
@@ -82,6 +83,8 @@ Item {
     StyledRect {
         id: plate
 
+        visible: root.frameVisible
+
         anchors.fill: parent
         radius: root.radius
         color: Colours.palette.m3surface
@@ -91,6 +94,7 @@ Item {
 
     // Soft tint + hairline so cards read against any wallpaper
     StyledRect {
+        visible: root.frameVisible
         anchors.fill: parent
         radius: root.radius
         color: Qt.alpha(Colours.palette.m3primary, 0.04)

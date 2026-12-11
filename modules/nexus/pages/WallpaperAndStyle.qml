@@ -16,11 +16,6 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
-    // TRANSLATORS: %1 = an opacity from 0 to 100
-    function percent(value: real): string {
-        return Tr.tr("%1%").arg(Math.round(value * 100));
-    }
-
     readonly property list<MenuItem> shaderItems: [
         MenuItem {
             text: Tr.tr("Normal")
@@ -39,6 +34,11 @@ PageBase {
             icon: "ac_unit"
         }
     ]
+
+    // TRANSLATORS: %1 = an opacity from 0 to 100
+    function percent(value: real): string {
+        return Tr.tr("%1%").arg(Math.round(value * 100));
+    }
 
     title: Tr.tr("Wallpaper & style")
 

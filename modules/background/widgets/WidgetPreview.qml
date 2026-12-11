@@ -78,6 +78,8 @@ Item {
                 return networkCard;
             case "media":
                 return mediaCard;
+            case "quote":
+                return quoteCard;
             case "lyrics":
                 return lyricsCard;
             case "battery":
@@ -226,6 +228,16 @@ Item {
             variant: root.variant
             widgetId: root.kind
             entryIndex: -1
+        }
+    }
+
+    Component {
+        id: quoteCard
+
+        QuoteCard {
+            widgetId: root.kind
+            entryIndex: -1
+            variant: root.variant
         }
     }
 

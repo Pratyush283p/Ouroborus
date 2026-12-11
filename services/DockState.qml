@@ -9,19 +9,22 @@ Singleton {
     id: root
 
     property bool enabled: false
-    property string position: "bottom"
+    readonly property var positions: ["center", "left", "right", "top", "bottom"]
+    property string position: "center"
     property var pinnedApps: ["firefox", "foot", "code", "spotify"]
+
+    signal wheelRequested(ShellScreen screen)
 
     function save(): void {
         storage.setText(JSON.stringify({
             enabled: root.enabled,
-            position: root.position,
+            wheelPosition: root.position,
             pinnedApps: root.pinnedApps
         }));
     }
 
     function setPosition(pos: string): void {
-        if (["top", "bottom", "left", "right"].includes(pos)) {
+        if (root.positions.includes(pos)) {
             root.position = pos;
             root.save();
         }
@@ -72,8 +75,8 @@ Singleton {
                 const d = JSON.parse(text());
                 if (typeof d.enabled === "boolean")
                     root.enabled = d.enabled;
-                if (typeof d.position === "string" && ["top", "bottom", "left", "right"].includes(d.position))
-                    root.position = d.position;
+                if (typeof d.wheelPosition === "string" && root.positions.includes(d.wheelPosition))
+                    root.position = d.wheelPosition;
                 if (Array.isArray(d.pinnedApps))
                     root.pinnedApps = d.pinnedApps.filter(x => typeof x === "string" && x.trim() !== "");
             } catch (e) {}

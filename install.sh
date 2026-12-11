@@ -138,6 +138,14 @@ dofile((os.getenv("XDG_DATA_HOME") or os.getenv("HOME") .. "/.local/share")
     .. "/caelestia-shell/scripts/infinite-desktop-v2/init.lua")
 LUA
     fi
+    if ! grep -Fq 'app-wheel-bindings.lua' "$HYPR_USER" 2>/dev/null; then
+        cat >> "$HYPR_USER" <<'LUA'
+
+-- App wheel
+dofile((os.getenv("XDG_DATA_HOME") or os.getenv("HOME") .. "/.local/share")
+    .. "/caelestia-shell/scripts/app-wheel-bindings.lua")
+LUA
+    fi
 fi
 if [[ -f "$HYPR_CONF" ]]; then
     if ! grep -q -E "quickshell|ouroborus|caelestia" "$HYPR_CONF"; then

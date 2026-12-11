@@ -50,9 +50,9 @@ Item {
             name: "apps"
 
             PropertyChanges {
-                root.implicitWidth: root.Tokens.sizes.launcher.itemWidth
+                root.implicitWidth: root.content.showingTree ? Math.max(root.Tokens.sizes.launcher.itemWidth, Math.min(1550, root.panels.width * 0.86)) : root.Tokens.sizes.launcher.itemWidth
                 root.implicitHeight: Math.min(root.maxHeight, appList.implicitHeight > 0 ? appList.implicitHeight : empty.implicitHeight)
-                appList.active: true
+                appList.active: !root.content.showingTree
             }
 
             AnchorChanges {

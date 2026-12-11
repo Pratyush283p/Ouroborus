@@ -32,7 +32,7 @@ PageBase {
             .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id));
     }
 
-    title: Tr.tr("App dock")
+    title: Tr.tr("App wheel")
     isSubPage: true
 
     ColumnLayout {
@@ -50,7 +50,7 @@ PageBase {
             first: true
             last: true
             text: Tr.trCtx("Enabled", "toggle label")
-            subtext: Tr.tr("Auto-hide floating dock revealed on bottom-edge hover (SUPER+ALT+D)")
+            subtext: Tr.tr("Open with middle-click on the desktop, Super+middle-click, or Super+Shift+Tab. Move the wheel in Layout.")
             checked: DockState.enabled
             onToggled: DockState.setEnabled(checked)
         }

@@ -263,6 +263,12 @@ Item {
                 }
             }
             DelegateChoice {
+                roleValue: "quote"
+                delegate: QuoteCard {
+                    gridHost: root
+                }
+            }
+            DelegateChoice {
                 roleValue: "lyrics"
                 delegate: LyricsCard {
                     gridHost: root

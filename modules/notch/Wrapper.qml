@@ -414,6 +414,7 @@ Item {
         active: root.shouldBeActive || root.visible
 
         sourceComponent: Pill {
+            showLyrics: !root.emptyWorkspace
             local: root.local
             cavaWarm: root.cavaWarm
             allowLive: root.visualiserLive

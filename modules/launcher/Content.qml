@@ -16,6 +16,8 @@ Item {
     required property var panels
     required property real maxHeight
     property bool flipped
+    readonly property bool showingTree: !search.text.startsWith(GlobalConfig.launcher.actionPrefix)
+    readonly property alias searchField: search
 
     readonly property int padding: Tokens.padding.large
     readonly property int rounding: Tokens.rounding.extraLarge
@@ -58,6 +60,17 @@ Item {
     }
 
     Loader {
+        id: tree
+
+        anchors.fill: listWrapper
+        active: root.showingTree
+        sourceComponent: LauncherTrie {
+            search: root.searchField
+            screenState: root.screenState
+        }
+    }
+
+    Loader {
         id: colorFilterLoader
         active: list.showWallpapers
         asynchronous: true
@@ -70,12 +83,15 @@ Item {
     Item {
         id: listWrapper
 
+        visible: !root.showingTree
+
         implicitWidth: list.width
-        implicitHeight: list.height + root.padding
+        implicitHeight: root.showingTree ? Math.round(root.maxHeight * 0.91) : list.height + root.padding
 
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: wallpaperButtonsRow.visible ? wallpaperButtonsRow.top : lockButtonsRow.visible ? lockButtonsRow.top : search.top
         anchors.bottomMargin: root.padding
+        height: implicitHeight
 
         ContentList {
             id: list
@@ -198,6 +214,7 @@ Item {
         }
 
         objectName: "launcherSearch"
+        opacity: root.showingTree ? 0 : 1
 
         anchors.left: parent.left
         anchors.right: parent.right
@@ -210,7 +227,12 @@ Item {
 
         placeholderText: Tr.tr("Type \"%1\" for commands").arg(GlobalConfig.launcher.actionPrefix)
 
+        Keys.priority: Keys.BeforeItem
         onAccepted: {
+            if (root.showingTree) {
+                tree.item?.handleKey({ key: Qt.Key_Return, modifiers: Qt.NoModifier });
+                return;
+            }
             const currentItem = list.currentList?.currentItem;
             if (currentItem) {
                 if (list.showWallpapers) {
@@ -237,10 +259,14 @@ Item {
             }
         }
 
-        Keys.onUpPressed: list.currentList?.decrementCurrentIndex()
-        Keys.onDownPressed: list.currentList?.incrementCurrentIndex()
+        Keys.onUpPressed: event => root.showingTree ? tree.item?.handleKey(event) : list.currentList?.decrementCurrentIndex()
+        Keys.onDownPressed: event => root.showingTree ? tree.item?.handleKey(event) : list.currentList?.incrementCurrentIndex()
 
         Keys.onLeftPressed: event => {
+            if (root.showingTree) {
+                event.accepted = tree.item?.handleKey(event) ?? false;
+                return;
+            }
             if (list.showWallpapers) {
                 Wallpapers.cycleFilterMode(true);
                 event.accepted = true;
@@ -251,6 +277,10 @@ Item {
         }
 
         Keys.onRightPressed: event => {
+            if (root.showingTree) {
+                event.accepted = tree.item?.handleKey(event) ?? false;
+                return;
+            }
             if (list.showWallpapers) {
                 Wallpapers.cycleFilterMode(false);
                 event.accepted = true;
@@ -275,6 +305,10 @@ Item {
         }
 
         Keys.onTabPressed: event => {
+            if (root.showingTree) {
+                event.accepted = tree.item?.handleKey(event) ?? false;
+                return;
+            }
             if (list.showWallpapers) {
                 if (event.modifiers & Qt.ShiftModifier) {
                     Wallpapers.cycleColorFilter(false);
@@ -293,6 +327,10 @@ Item {
         }
 
         Keys.onPressed: event => {
+            if (root.showingTree && event.key !== Qt.Key_Escape && tree.item?.handleKey(event)) {
+                event.accepted = true;
+                return;
+            }
             if (list.showWallpapers) {
                 if (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_R) {
                     root.triggerRefresh();

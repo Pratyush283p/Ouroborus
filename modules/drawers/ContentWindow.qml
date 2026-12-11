@@ -317,7 +317,8 @@ StyledWindow {
             id: launcherBg
 
             panel: panels.launcher
-            deformAmount: 0.1
+            implicitWidth: panels.launcher.showingTree ? 0 : panels.launcher.width
+            deformAmount: panels.launcher.showingTree ? 0 : 0.1
             y: panels.launcher.y + bar.insetTop + root.launcherShift
         }
 
@@ -395,6 +396,13 @@ StyledWindow {
                 Anim {}
             }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: opacity > 0
+        color: "#141621"
+        opacity: panels.launcher.showingTree ? 0.63 * (1 - panels.launcher.offsetScale) : 0
     }
 
     Interactions {

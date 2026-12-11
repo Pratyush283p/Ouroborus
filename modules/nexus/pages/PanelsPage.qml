@@ -111,8 +111,8 @@ PageBase {
         }
 
         NavRow {
-            icon: "dock_to_bottom"
-            text: Tr.tr("App dock")
+            icon: "cyclone"
+            text: Tr.tr("App wheel")
             subtext: DockState.enabled ? Tr.trCtx("Enabled", "panel status") : Tr.trCtx("Disabled", "panel status")
             onClicked: root.nState.openSubPage(24)
         }
