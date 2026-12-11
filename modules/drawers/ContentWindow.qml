@@ -401,8 +401,8 @@ StyledWindow {
     Rectangle {
         anchors.fill: parent
         visible: opacity > 0
-        color: "#141621"
-        opacity: panels.launcher.showingTree ? 0.63 * (1 - panels.launcher.offsetScale) : 0
+        color: "#0c0e16"
+        opacity: panels.launcher.showingTree ? 0.72 * (1 - panels.launcher.offsetScale) : 0
     }
 
     Interactions {

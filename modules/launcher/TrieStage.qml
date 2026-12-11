@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.components.controls
@@ -33,9 +34,9 @@ Item {
     readonly property color accent: Colours.palette.m3primary
     readonly property color accent2: Colours.palette.m3secondary
     readonly property color danger: Colours.palette.m3error
-    readonly property string bodyFont: "monospace"
+    readonly property string bodyFont: Tokens.font.mono.family || "monospace"
     readonly property string uiFont: bodyFont
-    readonly property string monoFont: "monospace"
+    readonly property string monoFont: bodyFont
     readonly property string displayFont: bodyFont
     readonly property bool upper: false
     readonly property real labelSpacing: 1
@@ -107,7 +108,9 @@ Item {
         }
     }
 
-    WheelHandler {
+    MouseArea {
+        anchors.fill: parent
+        onClicked: root.screenState.launcher = false
         onWheel: wheel => root.wheelHandler?.(wheel)
     }
 
@@ -120,18 +123,15 @@ Item {
 
     // The reference stage puts navigation hints along the lower edge.
     Text {
-        anchors.left: parent.left
-        anchors.leftMargin: 40
-        anchors.right: parent.right
-        anchors.rightMargin: 40
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 7
+        x: root.freeL + 40
+        y: root.height - height - 24
+        width: root.freeW - 80
         opacity: root.shown
         text: root.hints
         elide: Text.ElideRight
         font.family: root.monoFont
         font.pixelSize: 12
         font.letterSpacing: 1
-        color: Qt.alpha(root.light, 0.55)
+        color: Qt.alpha(root.light, 0.50)
     }
 }

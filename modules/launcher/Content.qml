@@ -23,8 +23,8 @@ Item {
     readonly property int rounding: Tokens.rounding.extraLarge
     readonly property real edgeMargin: CUtils.clamp(padding - Config.border.thickness, 0, padding)
 
-    implicitWidth: Math.max(listWrapper.width + padding * 2, colorFilterLoader.item && colorFilterLoader.item.visible ? colorFilterLoader.item.implicitWidth + padding * 2 : 0)
-    implicitHeight: search.height + listWrapper.height + padding + search.anchors.bottomMargin + (wallpaperButtonsRow.visible ? wallpaperButtonsRow.implicitHeight + root.padding : lockButtonsRow.visible ? lockButtonsRow.implicitHeight + root.padding : 0) + (colorFilterLoader.item && colorFilterLoader.item.visible ? colorFilterLoader.item.implicitHeight - Tokens.spacing.small : 0)
+    implicitWidth: root.showingTree ? root.panels.width : Math.max(listWrapper.width + padding * 2, colorFilterLoader.item && colorFilterLoader.item.visible ? colorFilterLoader.item.implicitWidth + padding * 2 : 0)
+    implicitHeight: root.showingTree ? root.panels.height : (search.height + listWrapper.height + padding + search.anchors.bottomMargin + (wallpaperButtonsRow.visible ? wallpaperButtonsRow.implicitHeight + root.padding : lockButtonsRow.visible ? lockButtonsRow.implicitHeight + root.padding : 0) + (colorFilterLoader.item && colorFilterLoader.item.visible ? colorFilterLoader.item.implicitHeight - Tokens.spacing.small : 0))
 
     property real lastRandomTime: 0
 
@@ -62,7 +62,7 @@ Item {
     Loader {
         id: tree
 
-        anchors.fill: listWrapper
+        anchors.fill: parent
         active: root.showingTree
         sourceComponent: LauncherTrie {
             search: root.searchField
@@ -215,10 +215,12 @@ Item {
 
         objectName: "launcherSearch"
         opacity: root.showingTree ? 0 : 1
+        enabled: true
+        width: root.showingTree ? 1 : undefined
 
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.left: root.showingTree ? undefined : parent.left
+        anchors.right: root.showingTree ? undefined : parent.right
+        anchors.bottom: root.showingTree ? undefined : parent.bottom
         anchors.margins: root.padding
         anchors.bottomMargin: CUtils.clamp(root.padding - Config.border.thickness, 0, root.padding)
 

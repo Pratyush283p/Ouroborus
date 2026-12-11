@@ -12,7 +12,7 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | Wi-Fi, Ethernet, and Bluetooth | `services/Nmcli.qml`, `modules/nexus/pages/NetworkPage.qml`, `modules/nexus/pages/network/` |
 | Wallpapers, crop, and Skwd widgets | `services/Wallpapers.qml`, `modules/nexus/pages/wallandstyle/`, `scripts/skwd-apply-wallpaper.py`, `scripts/skwd-wall/` |
 | Wallpaper colors | `services/Colours.qml` |
-| Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml`, `scripts/infinite-desktop-v2/` |
+| Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml` |
 | App tree and launcher commands | `modules/launcher/LauncherTrie.qml`, `modules/launcher/TrieStage.qml`, `modules/launcher/AppTrie.js`, `modules/launcher/Content.qml` |
 | Pinned app wheel | `modules/dock/Dock.qml`, `services/DockState.qml`, `scripts/app-wheel-bindings.lua`, `modules/nexus/pages/LayoutPage.qml` |
 | Desktop widgets | `utils/WidgetCatalog.qml`, `modules/background/DesktopWidgets.qml`, `modules/background/widgets/` |

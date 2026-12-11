@@ -74,7 +74,7 @@ PROTECTED_FILES = {
     "scripts/companion",
     "bin/ouroborus",
     "scripts/skwd-wall",
-    "scripts/infinite-desktop-v2",
+    "scripts/app-wheel-bindings.lua",
     "services/UpdateChecker.qml",
     "services/ShellUpdater.qml",
     "services/ScreenShaders.qml",

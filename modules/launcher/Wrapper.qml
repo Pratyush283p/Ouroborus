@@ -43,10 +43,10 @@ Item {
             Qt.callLater(gc);
     }
     // Plain x/y bindings rather than anchors, which don't reset reliably when the edge changes live
-    x: align === PanelAlign.Start ? 0 : align === PanelAlign.End ? parent.width - width : (parent.width - width) / 2
-    y: showingTree ? (atTop ? 0 : parent.height - height) : atTop ? (-height - 5) * offsetScale : parent.height - height + (height + 5) * offsetScale
-    implicitHeight: content.implicitHeight
-    implicitWidth: content.implicitWidth || 630 // Hard coded fallback for first open
+    x: showingTree ? 0 : align === PanelAlign.Start ? 0 : align === PanelAlign.End ? parent.width - width : (parent.width - width) / 2
+    y: showingTree ? 0 : atTop ? (-height - 5) * offsetScale : parent.height - height + (height + 5) * offsetScale
+    implicitHeight: showingTree ? panels.height : content.implicitHeight
+    implicitWidth: showingTree ? panels.width : (content.implicitWidth || 630) // Hard coded fallback for first open
     opacity: 1 - offsetScale
 
     Component.onCompleted: Qt.callLater(() => Apps) // Load apps on init
@@ -58,9 +58,11 @@ Item {
     Loader {
         id: content
 
-        x: (parent.width - width) / 2
+        x: root.showingTree ? 0 : (parent.width - width) / 2
         // Flush with the wrapper's inner edge: the panel's far side from the screen edge it hangs from
-        y: root.atTop ? parent.height - height : 0
+        y: root.showingTree ? 0 : (root.atTop ? parent.height - height : 0)
+        width: root.showingTree ? parent.width : implicitWidth
+        height: root.showingTree ? parent.height : implicitHeight
 
         active: root.shouldBeActive || root.visible
 
