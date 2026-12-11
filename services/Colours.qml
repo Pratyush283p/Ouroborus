@@ -115,20 +115,54 @@ Singleton {
             const h2 = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
             return h2(r1 + (r2 - r1) * t) + h2(g1 + (g2 - g1) * t) + h2(b1 + (b2 - b1) * t);
         };
-        const bg = strip(skwd.background || skwd.surface);
-        const surf = strip(skwd.surface);
-        const sc = strip(skwd.surfaceContainer || mixHex(surf, "ffffff", 0.05));
-        const pri = strip(skwd.primary);
-        const onPri = strip(skwd.primaryText || bg);
-        const ter = strip(skwd.tertiary || pri);
+        const luma = hex => {
+            const h = strip(hex).padEnd(6, "0");
+            const r = parseInt(h.slice(0, 2), 16) || 0;
+            const g = parseInt(h.slice(2, 4), 16) || 0;
+            const b = parseInt(h.slice(4, 6), 16) || 0;
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        };
+        let pri = strip(skwd.primary);
+        let ter = strip(skwd.tertiary || pri);
+        let bg = strip(skwd.background || skwd.surface);
+        let surf = strip(skwd.surface);
+        let sc = strip(skwd.surfaceContainer || mixHex(surf, "ffffff", 0.05));
+        let fg = strip(skwd.surfaceText || "e8e0e2");
+        let out = strip(skwd.outline || "9e8e8c");
+        let surfVar = strip(skwd.surfaceVariant || mixHex(surf, fg, 0.12));
+        let onPri = strip(skwd.primaryText || bg);
+
+        // Enforce dark surfaces in dark mode (and light surfaces in light mode) even if skwd-colors.json flips polarity
+        if (!root.light && luma(surf) > 0.45) {
+            if (luma(pri) < 0.32)
+                pri = mixHex(pri, "ffffff", 0.38);
+            if (luma(ter) < 0.32)
+                ter = mixHex(ter, "ffffff", 0.38);
+            surf = mixHex("111114", pri, 0.07);
+            bg = surf;
+            sc = mixHex("1a191e", pri, 0.10);
+            fg = "ede7ea";
+            out = mixHex("9a9298", pri, 0.15);
+            surfVar = mixHex("28242a", pri, 0.14);
+            onPri = "1b1113";
+        } else if (root.light && luma(surf) < 0.45) {
+            if (luma(pri) > 0.68)
+                pri = mixHex(pri, "000000", 0.35);
+            if (luma(ter) > 0.68)
+                ter = mixHex(ter, "000000", 0.35);
+            surf = mixHex("f7f5f8", pri, 0.05);
+            bg = surf;
+            sc = mixHex("efecf2", pri, 0.08);
+            fg = "1b191d";
+            out = mixHex("6e676f", pri, 0.12);
+            surfVar = mixHex("e4dfe7", pri, 0.10);
+            onPri = "ffffff";
+        }
         const sec = mixHex(pri, ter, 0.52);
-        const fg = strip(skwd.surfaceText || "e8e0e2");
-        const out = strip(skwd.outline || "9e8e8c");
-        const surfVar = strip(skwd.surfaceVariant || mixHex(surf, fg, 0.12));
         const mapped = {
             name: "dynamic",
             flavour: "default",
-            mode: "dark",
+            mode: root.light ? "light" : "dark",
             variant: "content",
             colours: {
                 background: bg,
