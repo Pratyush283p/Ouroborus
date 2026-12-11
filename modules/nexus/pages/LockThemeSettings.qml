@@ -460,7 +460,7 @@ PageBase {
                                             implicitWidth: cvPillContent.implicitWidth + 16
                                             implicitHeight: 26
 
-                                            readonly property bool isSelected: root.selectedClockworkStyle === cvPill.modelData.id
+                                            readonly property bool isSelected: root?.selectedClockworkStyle === cvPill.modelData.id
                                             readonly property bool isActuallyActive: LockThemes.currentTheme === cvPill.modelData.id
 
                                             StyledRect {

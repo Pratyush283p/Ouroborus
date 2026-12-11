@@ -275,7 +275,11 @@ return function(options)
                 if not window.floating then
                     hl.dispatch(hl.dsp.window.float({window = "address:" .. window.address, action = "toggle"}))
                 end
-                geometry(window, r.x, r.y, r.w, r.h)
+                if math.abs(window.size.x - r.w) <= 1 and math.abs(window.size.y - r.h) <= 1 then
+                    geometry(window, r.x, r.y)
+                else
+                    geometry(window, r.x, r.y, r.w, r.h)
+                end
             elseif window.floating then
                 geometry(window, r.x, r.y, r.w, r.h)
                 hl.dispatch(hl.dsp.window.float({window = "address:" .. window.address, action = "toggle"}))
