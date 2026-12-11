@@ -1,0 +1,19 @@
+# Ouroborus file map
+
+For current work and verification, start with [HANDOFF.md](HANDOFF.md).
+
+| Area | Start here |
+| --- | --- |
+| Shell startup and windows | `shell.qml`, `bin/ouroborus`, `modules/drawers/` |
+| Bar and status icons | `modules/bar/components/`, `modules/bar/popouts/` |
+| Notifications and sidebar | `modules/notifpopout/Content.qml`, `modules/sidebar/Content.qml`, `services/SidebarTabs.qml` |
+| Settings navigation and search | `modules/nexus/Nexus.qml`, `modules/nexus/WindowFactory.qml`, `modules/nexus/PageRegistry.qml`, `modules/nexus/SettingsIndex.qml` |
+| Settings controls and dropdowns | `modules/nexus/common/`, `components/controls/` |
+| Wi-Fi, Ethernet, and Bluetooth | `services/Nmcli.qml`, `modules/nexus/pages/NetworkPage.qml`, `modules/nexus/pages/network/` |
+| Wallpapers, crop, and Skwd widgets | `services/Wallpapers.qml`, `modules/nexus/pages/wallandstyle/`, `scripts/skwd-apply-wallpaper.py`, `scripts/skwd-wall/` |
+| Wallpaper colors | `services/Colours.qml` |
+| Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml`, `scripts/infinite-desktop-v2/` |
+| Dock and launcher | `modules/dock/`, `modules/launcher/` |
+| Screenshots | `modules/areapicker/`, `daemons/Shortcuts.qml` |
+| CPU and thermal cards | `services/Sensors.qml`, `services/WidgetData.qml`, `modules/background/widgets/ThermalCard.qml`, `modules/dashboard/performance/` |
+| Installer and shell updates | `install.sh`, `scripts/shell_update_engine.py` |

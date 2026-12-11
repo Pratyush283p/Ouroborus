@@ -193,7 +193,7 @@ Item {
                     elide: Text.ElideRight
                     text: key.modelData.label
                     color: key.chosen ? Colours.palette.m3onPrimary : (key.look === "free" ? Colours.palette.m3outline : Colours.palette.m3onSurface)
-                    font: Tokens.font.label.builders.small.size(Math.max(7, Math.min(12, Math.round(root.unit * 0.28)))).weight(Font.Medium).build()
+                    font: Tokens.font.label.builders.small.size(Math.max(7, Math.min(12, Math.round((root?.unit ?? 25) * 0.28)))).weight(Font.Medium).build()
                 }
 
                 // Bound under more than one set of modifiers

@@ -39,7 +39,7 @@ ColumnLayout {
     // "Widgets" link on Panels against the Widgets page itself - so the title has to
     // match too, or the flash would land on whichever page loaded first.
     function highlightSetting(): void {
-        if (!root.nState.highlightLabel)
+        if (!root.nState?.highlightLabel)
             return;
         if (root.nState.highlightTitle && root.nState.highlightTitle !== root.title)
             return;

@@ -24,23 +24,7 @@ ConnectedRect {
     // Hint shown in the dropdown while there is nothing to offer, e.g. "Loading branches..."
     property string emptyText
 
-    property var _ownedMenuItems: []
-    readonly property list<MenuItem> menuItems: {
-        for (const old of _ownedMenuItems)
-            if (old)
-                old.destroy();
-        const items = suggestions.length > 0 ? suggestions.map(s => itemComp.createObject(root, {
-                text: s,
-                icon: root.suggestionIcon,
-                value: s
-            })) : emptyText ? [itemComp.createObject(root, {
-                text: root.emptyText,
-                icon: "hourglass_empty",
-                value: ""
-            })] : [];
-        _ownedMenuItems = items;
-        return items;
-    }
+    property list<MenuItem> menuItems: []
 
     // Emitted when the dropdown is opened, so the caller can refresh the suggestions first
     signal opened
@@ -51,9 +35,26 @@ ConnectedRect {
         input.clear();
     }
 
+    function refreshMenuItems(): void {
+        const old = Array.from(root.menuItems);
+        const values = root.suggestions.length ? root.suggestions : root.emptyText ? [""] : [];
+        root.menuItems = values.map(value => itemComp.createObject(root, {
+                text: value || root.emptyText,
+                icon: value ? root.suggestionIcon : "hourglass_empty",
+                value
+            }));
+        for (const item of old)
+            item.destroy();
+    }
+
+    onSuggestionsChanged: Qt.callLater(root.refreshMenuItems)
+    onSuggestionIconChanged: Qt.callLater(root.refreshMenuItems)
+    onEmptyTextChanged: Qt.callLater(root.refreshMenuItems)
+    Component.onCompleted: root.refreshMenuItems()
+
     searchLabel: root.label
     Component.onDestruction: {
-        if (value !== input.text)
+        if (input && value !== input.text)
             editingFinished(input.text);
     }
 

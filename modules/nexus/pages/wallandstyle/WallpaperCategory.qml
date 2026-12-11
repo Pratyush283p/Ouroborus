@@ -85,7 +85,7 @@ PageBase {
                 }
                 text: modelData?.name ?? ""
                 onClicked: {
-                    Wallpapers.setWallpaper(modelData.path);
+                    Wallpapers.setWallpaperFromSettings(modelData.path);
                     root.nState.closeSubPage();
                     root.nState.closeSubPage();
                 }

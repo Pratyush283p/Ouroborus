@@ -1,0 +1,56 @@
+diff --git a/crates/paper-cli/src/manager.rs b/crates/paper-cli/src/manager.rs
+index 16779f2..0433ec4 100644
+--- a/crates/paper-cli/src/manager.rs
++++ b/crates/paper-cli/src/manager.rs
+@@ -1061,6 +1061,14 @@ impl Manager {
+         Ok(Some((transaction, count)))
+     }
+
++    pub(crate) fn overlay_pids(&self, generation: u64) -> Vec<u32> {
++        self.overlays
++            .iter()
++            .filter(|worker| worker.generation == generation)
++            .map(Worker::pid)
++            .collect()
++    }
++
+     pub(crate) fn status(&self) -> Vec<WorkerStatus> {
+         self.workers.iter().flat_map(worker_statuses).collect()
+     }
+diff --git a/crates/paper-cli/src/server.rs b/crates/paper-cli/src/server.rs
+index 24ad5b5..e8635a8 100644
+--- a/crates/paper-cli/src/server.rs
++++ b/crates/paper-cli/src/server.rs
+@@ -206,6 +206,7 @@ async fn handle(
+                         paused: manager.paused(),
+                         policy: manager.policy(),
+                         assignments,
++                        overlay_pids: manager.overlay_pids(generation),
+                     },
+                 ),
+             )
+diff --git a/crates/paper-control/src/protocol.rs b/crates/paper-control/src/protocol.rs
+index 05a062d..09d1718 100644
+--- a/crates/paper-control/src/protocol.rs
++++ b/crates/paper-control/src/protocol.rs
+@@ -679,6 +679,8 @@ pub struct ApplyResult {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub policy: Option<RendererPolicy>,
+     pub assignments: Vec<AssignmentStatus>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    pub overlay_pids: Vec<u32>,
+ }
+
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+diff --git a/crates/paper-control/src/protocol_tests.rs b/crates/paper-control/src/protocol_tests.rs
+index 1084f11..adc104a 100644
+--- a/crates/paper-control/src/protocol_tests.rs
++++ b/crates/paper-control/src/protocol_tests.rs
+@@ -442,6 +442,7 @@ fn response_goldens() {
+             paused: false,
+             policy: None,
+             assignments: vec![status.clone()],
++            overlay_pids: Vec::new(),
+         },
+     );
+     let apply_golden = concat!(

@@ -10,6 +10,7 @@ Wayland desktop shell for Hyprland built on Quickshell (Qt 6 QML), Material 3 th
 - **Health / Logs:** `ouroborus doctor` and `ouroborus logs -f`
 
 ## Core Directory Map
+- **Feature entry points:** `FILE_MAP.md`
 - `shell.qml` — Root Quickshell entrypoint
 - `bin/` — `ouroborus` CLI utility
 - `components/` — Shared QML controls, shapes, and animations

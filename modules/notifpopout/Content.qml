@@ -11,7 +11,6 @@ import qs.modules.sidebar as Sidebar
 import qs.modules.todopopout as TodoPopout
 import qs.modules.utilities as Utilities
 import qs.modules.dashboard.media
-import "../nexus/pages/network/gargantua" as Gargantua
 
 // Sits on the drawers window's frame (see Wrapper.qml), so there is no background of its own: the panel's
 // morphing blob is the surface, and the content rests on it in the same containers the sidebar uses.
@@ -196,11 +195,6 @@ Item {
 
             model: root.tabs.map(key => {
                 switch (key) {
-                case "network":
-                    return {
-                        icon: "travel_explore",
-                        text: Tr.tr("Orbit")
-                    };
                 case "music":
                     return {
                         icon: "library_music",
@@ -280,72 +274,6 @@ Item {
                         best: root.props.dinoBest ?? 0
                         onBestBeaten: score => root.props.dinoBest = score
                         onExit: root.screenState.dinoGame = false
-                    }
-                }
-            }
-
-            StyledRect {
-                id: networkPane
-
-                readonly property real offset: root.tabs.indexOf("network") - root.tabPos
-
-                x: offset * panes.width * 0.6
-                width: panes.width
-                height: panes.height
-                opacity: 1 - Math.min(1, Math.abs(offset))
-                visible: opacity > 0
-                radius: Tokens.rounding.large
-                color: "#020204"
-                clip: true
-
-                Loader {
-                    anchors.fill: parent
-                    active: root.tabs.indexOf("network") !== -1 && (networkPane.opacity > 0.05 || root.screenState.notifPopoutTabKey === "network")
-
-                    sourceComponent: Gargantua.NetworkStyleShell {
-                        anchors.fill: parent
-                        style: "gargantua"
-                        shown: root.shown && (root.screenState.notifPopoutTabKey === "network")
-                    }
-                }
-
-                // Floating Open Settings button
-                StyledRect {
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    anchors.margins: Tokens.padding.medium
-                    z: 50
-                    radius: Tokens.rounding.full
-                    color: Qt.rgba(0.08, 0.08, 0.14, 0.88)
-                    border.width: 1
-                    border.color: Qt.rgba(1, 1, 1, 0.22)
-                    implicitHeight: 34
-                    implicitWidth: openSettingsBtnLayout.implicitWidth + Tokens.padding.medium * 2
-
-                    RowLayout {
-                        id: openSettingsBtnLayout
-                        anchors.centerIn: parent
-                        spacing: Tokens.spacing.extraSmall
-
-                        MaterialIcon {
-                            text: "settings"
-                            fontStyle: Tokens.font.icon.small
-                            color: Colours.palette.m3primary
-                        }
-
-                        StyledText {
-                            text: Tr.tr("Open Settings")
-                            font: Tokens.font.label.small
-                            color: Colours.palette.m3onSurface
-                        }
-                    }
-
-                    StateLayer {
-                        radius: parent.radius
-                        onClicked: {
-                            root.screenState.sidebar = false;
-                            Quickshell.execDetached(["caelestia", "shell", "nexus", "openPage", "network"]);
-                        }
                     }
                 }
             }

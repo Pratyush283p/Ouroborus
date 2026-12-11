@@ -57,6 +57,8 @@ Rectangle {
         }
 
         Row {
+            id: cells
+
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -134,7 +136,7 @@ Rectangle {
                     readonly property bool linked: switcher.store.modeConnected(modelData.id)
 
                     width: switcher.cellW
-                    height: parent.height
+                    height: cells.height
 
                     Text {
                         anchors.centerIn: parent

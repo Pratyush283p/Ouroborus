@@ -48,7 +48,7 @@ PageBase {
                     filterLabel: Tr.tr("Image files")
                     filters: Images.validImageExtensions
                     onAccepted: path => {
-                        Wallpapers.setWallpaper(path);
+                        Wallpapers.setWallpaperFromSettings(path);
                         root.nState.closeSubPage();
                     }
                 }
@@ -64,7 +64,7 @@ PageBase {
                 verticalPadding: Tokens.padding.medium
                 type: IconTextButton.Tonal
                 onClicked: {
-                    Wallpapers.setRandom();
+                    Wallpapers.setRandomFromSettings();
                     root.nState.closeSubPage();
                 }
             }
@@ -111,7 +111,7 @@ PageBase {
             text: Tr.tr("Featured wallpaper")
             fillLabel: false
             onClicked: {
-                Wallpapers.setWallpaper(Quickshell.shellPath("assets/wallpaper.webp"));
+                Wallpapers.setWallpaperFromSettings(Quickshell.shellPath("assets/wallpaper.webp"));
                 root.nState.closeSubPage();
             }
         }
@@ -306,7 +306,7 @@ PageBase {
                             root.nState.selectedWallpaperCategory = Wallpapers.getCategoryFor(modelData);
                             root.nState.openSubPage(2); // Category page
                         } else {
-                            Wallpapers.setWallpaper(modelData.path);
+                            Wallpapers.setWallpaperFromSettings(modelData.path);
                             root.nState.closeSubPage();
                         }
                     }

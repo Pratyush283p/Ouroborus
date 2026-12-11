@@ -130,23 +130,26 @@ def prepare_depth(crop_path):
             src_hash = hashlib.sha256(resolved.read_bytes()).hexdigest()
             draw_root = Path.home() / ".cache" / "skwd-wall-v2" / "drawing-v1"
             prep_dir = draw_root / "prepared" / path_hash
+            index = draw_root / "index" / f"{path_hash}.json"
+            proc_file = draw_root / "processing.json"
+            pack_hash = "18b1f45f7a734d5e341c7b22ce2dea3637db7d0ff76c7efc1a1ce96a93d70795"
+            if proc_file.exists():
+                pack_hash = json.loads(proc_file.read_text()).get("pack", pack_hash)
+            record = {"artifact": path_hash, "pack": pack_hash, "recipe": "natural-ink-v3"}
+            if index.is_file() and json.loads(index.read_text()) == record:
+                manifest = prep_dir / "manifest.json"
+                if manifest.is_file():
+                    source = json.loads(manifest.read_text()).get("source", {})
+                    stat = resolved.stat()
+                    if (source.get("sha256"), source.get("mtime_ns")) == (src_hash, stat.st_mtime_ns):
+                        return
             prep_dir.mkdir(parents=True, exist_ok=True)
             res = subprocess.run(
                 [str(draw_bin), "--pack", str(pack_json), "--input", str(resolved), "--output", str(prep_dir), "--source-sha256", src_hash, "--device", "cpu"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30
             )
             if res.returncode == 0:
-                proc_file = draw_root / "processing.json"
-                pack_hash = "18b1f45f7a734d5e341c7b22ce2dea3637db7d0ff76c7efc1a1ce96a93d70795"
-                if proc_file.exists():
-                    pack_hash = json.loads(proc_file.read_text()).get("pack", pack_hash)
-                idx_dir = draw_root / "index"
-                idx_dir.mkdir(parents=True, exist_ok=True)
-                (idx_dir / f"{path_hash}.json").write_text(json.dumps({
-                    "artifact": path_hash,
-                    "pack": pack_hash,
-                    "recipe": "natural-ink-v3",
-                }))
+                write_preview(index, data=json.dumps(record).encode())
     except Exception:
         pass
 
@@ -240,6 +243,17 @@ def main() -> int:
             temporary.replace(out_path)
         finally:
             temporary.unlink(missing_ok=True)
+
+    if not is_video:
+        widget_store = Path.home() / ".local/share/caelestia/wallpaper_widgets.json"
+        saved = json.loads(widget_store.read_text()) if widget_store.is_file() else {}
+        items = saved.get(str(src_path))
+        if items is None:
+            config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+            config = config_home / "skwd-wall-v2/config.json"
+            items = json.loads(config.read_text()).get("widgets", {}).get("items", []) if config.is_file() else []
+        if any(widget.get("depth") == "behind" for widget in items):
+            prepare_depth(out_path)
 
     print(str(out_path))
     return 0

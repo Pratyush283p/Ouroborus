@@ -10,7 +10,7 @@ Singleton {
     id: root
 
     readonly property var keys: {
-        const tabs = ["notifications", "network"];
+        const tabs = ["notifications"];
         const s = (typeof GlobalConfig !== "undefined" && GlobalConfig.sidebar) ? GlobalConfig.sidebar : (typeof Config !== "undefined" ? Config.sidebar : null);
         if (s?.music ?? true)
             tabs.push("music");

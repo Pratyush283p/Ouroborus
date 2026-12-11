@@ -41,7 +41,7 @@ RowLayout {
             // Outer corners rounded, inner ones tight, like Material's connected button group
             topLeftRadius: index === 0 || selected ? Tokens.rounding.full : Tokens.rounding.extraSmall
             bottomLeftRadius: topLeftRadius
-            topRightRadius: index === root.options.length - 1 || selected ? Tokens.rounding.full : Tokens.rounding.extraSmall
+            topRightRadius: index === (root?.options?.length ?? 0) - 1 || selected ? Tokens.rounding.full : Tokens.rounding.extraSmall
             bottomRightRadius: topRightRadius
 
             inactiveColour: selected ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHigh

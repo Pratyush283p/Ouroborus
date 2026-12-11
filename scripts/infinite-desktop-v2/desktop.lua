@@ -26,11 +26,10 @@ return function(options)
         return true
     end
     local pan_keys = mod_list(options.pan_keys, "SUPER + ALT")
-    local navigate_keys = options.navigate_mode == "custom" and mod_list(options.navigate_keys, "SUPER") or {"SUPER"}
     local move_keys = mod_list(options.move_keys, "SUPER + SHIFT")
     local resize_keys = mod_list(options.resize_keys, "SUPER + CTRL")
     local originals, groups = {}, {}
-    local motion, tap, timer, dirty
+    local motion, timer, dirty
     local session = os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or ""
     local legacy_zoom
     local loader, load_error = loadfile(options.state_file, "t", {})
@@ -91,6 +90,8 @@ return function(options)
                 assert(file:write("[" .. index .. "]=")); write_value(file, item, seen); assert(file:write(","))
             end
             assert(file:write("}")); seen[value] = nil
+        elseif type(value) == "string" then
+            assert(file:write(string.format("%q", value)))
         else
             assert(type(value) == "boolean" or (type(value) == "number" and math.abs(value) < math.huge), "Invalid state value")
             assert(file:write(tostring(value)))
@@ -220,23 +221,21 @@ return function(options)
         motion = nil
         local current, live = {}, {}
         local focus, cursor = hl.get_active_window(), hl.get_cursor_pos()
-        local trees, exact = {}, true
+        local trees, can_replay = {}, true
         for _, window in ipairs(hl.get_windows()) do
             local r = originals[window.stable_id]
             if group and eligible(window) and not window.floating and not r
                 and window.monitor.id == group.monitor and window.workspace.id == group.workspace then
-                error("A new tiled app occupies the saved workspace; move it elsewhere before exact restoration")
+                can_replay = false
             end
             if r and (not group or (r.group_monitor == group.monitor and r.group_workspace == group.workspace)) then
                 if eligible(window) and window.monitor.id == r.monitor and window.workspace.id == r.workspace then
                     table.insert(current, window); live[window.stable_id] = window
-                    if r.floating or r.new then exact = false end
                 end
             end
         end
         for _, saved_group in pairs(groups) do
             if not group or saved_group == group then
-                if saved_group.scrolling then exact = false end
                 if not saved_group.tree and not saved_group.scrolling then
                     local records = {}
                     for id, r in pairs(originals) do
@@ -251,13 +250,12 @@ return function(options)
                     end
                 end
                 local tree = Layout.prune(saved_group.tree, live)
-                if tree then table.insert(trees, tree) end
-                if saved_group.tree and not Layout.complete(saved_group.tree, live) then exact = false end
+                if tree and can_replay then table.insert(trees, tree) end
             end
         end
         -- Rebuild the saved partition, including its ratios, rather than choosing nearby leaves.
         for _, window in ipairs(current) do
-            if not window.floating and #trees > 0 then
+            if not window.floating and not originals[window.stable_id].floating and #trees > 0 then
                 hl.dispatch(hl.dsp.window.float({window = "address:" .. window.address, action = "toggle"}))
             end
         end
@@ -272,22 +270,19 @@ return function(options)
         -- Rebuild the old partition first, then let Dwindle make room for every additional window. Each window
         -- first gets its own size back, so a size changed on the canvas never leaks into the tiled layout.
         for _, window in ipairs(current) do
-            if window.floating then
-                local r = originals[window.stable_id]
-                if r and not r.floating then geometry(window, r.x, r.y, r.w, r.h) end
+            local r = originals[window.stable_id]
+            if r.floating then
+                if not window.floating then
+                    hl.dispatch(hl.dsp.window.float({window = "address:" .. window.address, action = "toggle"}))
+                end
+                geometry(window, r.x, r.y, r.w, r.h)
+            elseif window.floating then
+                geometry(window, r.x, r.y, r.w, r.h)
                 hl.dispatch(hl.dsp.window.float({window = "address:" .. window.address, action = "toggle"}))
             end
         end
         hl.dispatch(hl.dsp.cursor.move({x = cursor.x, y = cursor.y}))
         if eligible(focus) then hl.dispatch(hl.dsp.focus({window = "address:" .. focus.address})) end
-        if exact then
-            for _, window in ipairs(current) do
-                local r = originals[window.stable_id]
-                if not r or window.at.x ~= r.x or window.at.y ~= r.y or window.size.x ~= r.w or window.size.y ~= r.h then
-                    break
-                end
-            end
-        end
         for id, record in pairs(originals) do
             if not group or (record.group_monitor == group.monitor and record.group_workspace == group.workspace) then originals[id] = nil end
         end
@@ -317,8 +312,9 @@ return function(options)
                 group.tree = Layout.capture(records, hl.get_config("general:border_size"), hl.get_config("general:gaps_in"))
             end
             groups[key] = group
+            local wrote, err = pcall(save)
+            if not wrote then groups[key] = nil; error(err) end
             if scrolling then AnserinScrollable.suspend(workspace) end
-            save()
             for _, window in ipairs(current) do remember(window) end
             for _, window in ipairs(current) do attach(window, group) end
             arrange(group)
@@ -377,8 +373,6 @@ return function(options)
         motion = nil
         sync_positions(group)
         grab = {group = group, x = cursor.x, y = cursor.y, alive = 0, keys = keys}
-        -- a pan held with the toggle's keys is not a tap
-        if keys and tap then tap.used = true end
         if timer then timer:set_timeout(16) end
     end
     function api.pan_begin(screen)
@@ -528,35 +522,32 @@ return function(options)
     end
 
     local function bind(key, callback, flags)
-        flags = flags or {}; flags.description = "Anserin inf desktop: " .. key
+        flags = flags or {}; flags.description = "Infinite Desktop: " .. key
         hl.bind(key, callback, flags)
     end
     local function super_down() return hl.is_key_down("Super_L") or hl.is_key_down("Super_R") end
-    local function alt_down() return hl.is_key_down("Alt_L") or hl.is_key_down("Alt_R") end
-    local function ctrl_down() return hl.is_key_down("Control_L") or hl.is_key_down("Control_R") end
-    local shortcut = options.toggle_shortcut or "SUPER + CTRL"
-    local secondary_down = shortcut == "SUPER + ALT" and alt_down or ctrl_down
-    if shortcut == "SUPER + ALT" or shortcut == "SUPER + CTRL" then
-        local keys = shortcut == "SUPER + ALT" and {"Alt_L", "Alt_R", "Super_L", "Super_R"} or {"Control_L", "Control_R", "Super_L", "Super_R"}
-        for _, key in ipairs(keys) do
-            bind(key, function()
-                if not tap and super_down() and secondary_down() then
-                    tap = {cursor = hl.get_cursor_pos(), used = false}
-                    if timer then timer:set_timeout(16) end
-                end
-            end, {ignore_mods = true, non_consuming = true})
+    local function safe_toggle()
+        local ok, err = pcall(api.toggle)
+        if timer then timer:set_timeout(16) end
+        if not ok then
+            hl.notify(1, 4000, "rgb(ff6b6b)", "Infinite Desktop: " .. tostring(err))
         end
-    else bind(shortcut, api.toggle) end
-    for _, key in ipairs({"mouse_up", "mouse_down", "left", "right", "up", "down"}) do hl.unbind("SUPER + " .. key) end
-    -- arrows with the chosen modifiers; a press during a Win + Ctrl / Win + Alt hold keeps that tap from toggling
+    end
+    bind(options.toggle_shortcut or "SUPER + G", safe_toggle)
+    bind(options.arrange_shortcut or "SUPER + J", api.arrange)
     local function arrows(mods, callback, flags)
         for _, direction in ipairs({"left", "right", "up", "down"}) do
             local selected = direction
-            hl.unbind(mods_text(mods) .. " + " .. selected)
-            bind(mods_text(mods) .. " + " .. selected, function() if tap then tap.used = true end; callback(selected) end, flags)
+            bind(mods_text(mods) .. " + " .. selected, function() callback(selected) end, flags)
         end
     end
-    arrows(navigate_keys, api.follow_focus)
+    local pan_shortcuts = {H = "left", J = "down", K = "up", L = "right"}
+    for key, direction in pairs(pan_shortcuts) do
+        bind("SUPER + CTRL + " .. key, function()
+            local delta = DIRS[direction]
+            api.pan(-delta[1] * STEP, -delta[2] * STEP)
+        end, {repeating = true})
+    end
     if move_mode == "custom" then arrows(move_keys, api.move_step, {repeating = true}) end
     if resize_mode == "custom" then arrows(resize_keys, api.resize_step, {repeating = true}) end
     -- Anserin resize: drag a window's edge with the left button (Hyprland's resize_on_border), only while the
@@ -677,8 +668,8 @@ return function(options)
         local group = current_group()
         local active = group ~= nil
         local keyed_pan = pan_mode == "custom" and active
-        timer:set_timeout((super or tap or motion or grab or spawn or next(arriving) or (dragging.idle or 99) < 20 or next(pending)) and 16
-            or (keyed_pan and 33 or 100))
+        timer:set_timeout((super or motion or grab or spawn or next(arriving) or (dragging.idle or 99) < 20 or next(pending)) and 16
+            or (active and (keyed_pan and 33 or 60) or 500))
         border_resize(active)
         if keyed_pan and not grab and mods_down(pan_keys) then start_grab(group, true) end
         if api.enabled ~= active then api.enabled = active; save() end
@@ -694,15 +685,6 @@ return function(options)
             save()
             pending[key] = nil
             drop_empty_groups()
-        end
-        if tap then
-            local cursor = hl.get_cursor_pos()
-            if math.abs(cursor.x - tap.cursor.x) > 4 or math.abs(cursor.y - tap.cursor.y) > 4 then tap.used = true end
-            if not (super and secondary_down()) then
-                local toggle = not tap.used
-                tap = nil
-                if toggle then pcall(api.toggle); group = current_group() end
-            end
         end
         if motion and motion.group ~= group then motion = nil; save() end
         if motion then
@@ -741,6 +723,7 @@ return function(options)
     end
     hl.on("hyprland.start", start_timer)
     hl.on("config.reloaded", start_timer)
+    start_timer()
     _G.MoInfiniteDesktop = api
     return api
 end

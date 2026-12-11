@@ -1,3 +1,264 @@
+diff --git a/locales/en-US/colour-studio.ftl b/locales/en-US/colour-studio.ftl
+index b294c6c..8e2630c 100644
+--- a/locales/en-US/colour-studio.ftl
++++ b/locales/en-US/colour-studio.ftl
+@@ -117,3 +117,5 @@ colour-studio-terminal-none = this scheme has no terminal colours of its own
+ colour-studio-music-commits = Late commits
+ colour-studio-music-rain = Rain on glass
+ colour-studio-music-dusk = Dusk ridge mix
++
++colour-studio-crop = Crop
+diff --git a/src/app/helpers/mod.rs b/src/app/helpers/mod.rs
+index d335116..58639b1 100644
+--- a/src/app/helpers/mod.rs
++++ b/src/app/helpers/mod.rs
+@@ -14,7 +14,7 @@ pub(crate) use schedule::{sched_open, sched_persist};
+ #[cfg(test)]
+ pub(crate) use selection::collect_neighbors;
+ pub(crate) use selection::{
+-    apply_item, apply_params, apply_task, send_hidden, toggle_favourite, toggle_hidden,
++    apply_item, apply_params, apply_task, cropped_path, save_wallpaper_widgets, send_hidden, toggle_favourite, toggle_hidden,
+ };
+ pub(crate) use tags::{
+     begin_card_tag_edit, commit_mass_tags, commit_pending_tag, ghost_completion,
+diff --git a/src/app/helpers/selection.rs b/src/app/helpers/selection.rs
+index bb51f80..830dc1b 100644
+--- a/src/app/helpers/selection.rs
++++ b/src/app/helpers/selection.rs
+@@ -10,6 +10,82 @@ use super::super::*;
+
+ const CONCEAL_PAD_MS: u64 = 700;
+
++fn data_home() -> Option<std::path::PathBuf> {
++    if let Some(data) = std::env::var_os("XDG_DATA_HOME") {
++        return Some(data.into());
++    }
++    std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".local/share"))
++}
++
++fn crop_records(data: &std::path::Path) -> Option<serde_json::Value> {
++    let store = data.join("caelestia/wallpaper_crops.json");
++    serde_json::from_slice(&std::fs::read(store).ok()?).ok()
++}
++
++pub(crate) fn cropped_path(original: &str) -> Option<String> {
++    let crops = crop_records(&data_home()?)?;
++    let crop = crops.get(original)?.get("croppedPath")?.as_str()?;
++    std::path::Path::new(crop).is_file().then(|| crop.to_owned())
++}
++
++pub(crate) fn save_wallpaper_widgets(source: &str, items: &serde_json::Value) {
++    let Some(data) = data_home() else { return };
++    let directory = data.join("caelestia");
++    if !data.join("caelestia-shell/scripts/skwd-apply-wallpaper.py").is_file() {
++        return;
++    }
++    let crops = crop_records(&data);
++    let original = crops.as_ref().and_then(serde_json::Value::as_object).and_then(|records| {
++        records.iter().find_map(|(path, crop)| {
++            (crop.get("croppedPath").and_then(serde_json::Value::as_str) == Some(source))
++                .then_some(path.as_str())
++        })
++    }).unwrap_or(source);
++    let store = directory.join("wallpaper_widgets.json");
++    let result = (|| -> std::io::Result<()> {
++        std::fs::create_dir_all(&directory)?;
++        let mut records = match std::fs::read(&store) {
++            Ok(bytes) => serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&bytes)?,
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
++            Err(error) => return Err(error),
++        };
++        records.insert(original.to_owned(), items.clone());
++        skwd_config::atomic_write(&store, &serde_json::to_vec(&records)?)
++    })();
++    if let Err(error) = result {
++        log::warn!("unable to save wallpaper widgets: {error}");
++    }
++}
++
++fn apply_with_ouroborus(item: &Wallpaper, params: &serde_json::Value) -> bool {
++    if item.kind == WallpaperKind::We {
++        return false;
++    }
++    let Some(data) = data_home() else { return false };
++    let helper = data.join("caelestia-shell/scripts/skwd-apply-wallpaper.py");
++    if !helper.is_file() {
++        return false;
++    }
++    match std::process::Command::new("python3")
++        .arg(helper)
++        .arg("--picker")
++        .arg(&item.path)
++        .arg(data.join("caelestia"))
++        .arg(skwd_config::config_path())
++        .arg(params.to_string())
++        .spawn()
++    {
++        Ok(mut child) => {
++            std::thread::spawn(move || { let _ = child.wait(); });
++            true
++        }
++        Err(error) => {
++            log::warn!("unable to start Ouroborus wallpaper apply: {error}");
++            false
++        }
++    }
++}
++
+ pub(crate) fn apply_params(item: &Wallpaper, neighbors: Vec<String>) -> serde_json::Value {
+     let mut params = match item.kind.as_str() {
+         wall_proto::kind::WE => {
+@@ -20,6 +96,9 @@ pub(crate) fn apply_params(item: &Wallpaper, neighbors: Vec<String>) -> serde_js
+         }
+         _ => json!({"type": wall_proto::kind::STATIC, "path": item.path.clone()}),
+     };
++    if item.kind != WallpaperKind::We && let Some(crop) = cropped_path(&item.path) {
++        params["path"] = json!(crop);
++    }
+     if !neighbors.is_empty() && item.kind != WallpaperKind::We {
+         let list = neighbors.into_iter().map(serde_json::Value::String).collect();
+         params["neighbors"] = serde_json::Value::Array(list);
+@@ -86,7 +165,9 @@ pub(crate) fn apply_item(app: &mut App, item: &Wallpaper) -> Task<Message> {
+     ) {
+         app.config.save_key(skwd_config::keys::selector::LAST_APPLIED_KEY, json!(applied_key));
+     }
+-    app.daemon.client.call("wall.apply", params.clone());
++    if !apply_with_ouroborus(item, &params) {
++        app.daemon.client.call("wall.apply", params.clone());
++    }
+     app.daemon.last_wallpaper = Some(params);
+     if app.scene.mode == crate::frontend::scene::layout::Mode::Sandy
+         && app.config.flag_default_config(skwd_config::keys::transition::ENABLED)
+diff --git a/src/app/update/colour_studio.rs b/src/app/update/colour_studio.rs
+index a588741..a706595 100644
+--- a/src/app/update/colour_studio.rs
++++ b/src/app/update/colour_studio.rs
+@@ -6,6 +6,7 @@ use skwd_config::keys::theme;
+ use skwd_palette::studio::{Area, Tuning};
+
+ use crate::app::{App, Message, Pending};
++use crate::app::helpers::cropped_path;
+ use crate::domain::library::catalog::{Wallpaper as Item, WallpaperKind};
+ use crate::domain::studio::{Mode, ModeChoice, Saved, Snapshot, Source, Studio, is_area};
+ use crate::frontend::colour_studio::{
+@@ -213,7 +214,9 @@ fn is_current(app: &App, item: &Item) -> bool {
+     app.daemon
+         .current_wallpaper_art
+         .as_deref()
+-        .is_some_and(|art| art == item.path || art == item.thumb)
++        .is_some_and(|art| cropped_path(&item.path).map_or_else(
++            || art == item.path || art == item.thumb, |crop| art == crop,
++        ))
+ }
+
+ fn wallpaper_of(app: &App, item: &Item) -> Wallpaper {
+@@ -321,6 +324,28 @@ fn request_area(app: &mut App, area: Area) {
+ }
+
+ pub(super) fn update(app: &mut App, msg: &StudioMsg) -> Task<Message> {
++    if matches!(msg, StudioMsg::Crop) {
++        let key = app.panels.colour_studio.as_ref().map(|studio| studio.wallpaper.key.as_str());
++        let path = key.and_then(|key| {
++            app.library_session.library.catalog().items.iter().find(|item| {
++                item.key == key && item.kind != WallpaperKind::We
++            }).map(|item| item.path.clone())
++        });
++        if let Some(path) = path {
++            match std::process::Command::new("qs")
++                .args(["-c", "WallpaperCrop"])
++                .env("SKWD_CROP_PATH", path)
++                .spawn()
++            {
++                Ok(mut child) => {
++                    crate::app::warm::request_hide(app);
++                    std::thread::spawn(move || { let _ = child.wait(); });
++                }
++                Err(error) => app.show_toast(error.to_string()),
++            }
++        }
++        return Task::none();
++    }
+     let effect = app.panels.colour_studio.as_mut().map_or(Effect::None, |studio| {
+         studio.set_time_mode(crate::infrastructure::theme::studio_time().0);
+         studio.update(msg)
+diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
+index de1a1fe..2e42284 100644
+--- a/src/app/update/strand.rs
++++ b/src/app/update/strand.rs
+@@ -195,7 +195,16 @@ fn finish(app: &mut App, effect: Effect) {
+ pub(in crate::app) fn save(app: &mut App, items: Vec<Saved>) {
+     let entries = &app.panels.strand_entries;
+     let merged = merge(entries.raw.clone(), &entries.slots, items, |widget| json!(widget));
+-    super::settings_policy::save_value(app, widgets::ITEMS, &Value::Array(merged));
++    let items = Value::Array(merged);
++    if let Some(path) = app.panels.strand.as_ref().and_then(|strand| strand.name.as_deref())
++        .and_then(|name| status(app, name))
++        .filter(|status| !status.path.is_empty() && status.kind != crate::contracts::media::MediaKind::WallpaperEngine)
++        .map(|status| status.path.as_str())
++        .or(app.daemon.current_wallpaper_art.as_deref())
++    {
++        crate::app::helpers::save_wallpaper_widgets(path, &items);
++    }
++    super::settings_policy::save_value(app, widgets::ITEMS, &items);
+ }
+
+ fn chord(key: &Key, modifiers: Modifiers) -> Option<Chord> {
+diff --git a/src/frontend/colour_studio/controls.rs b/src/frontend/colour_studio/controls.rs
+index 68cc383..0c323e1 100644
+--- a/src/frontend/colour_studio/controls.rs
++++ b/src/frontend/colour_studio/controls.rs
+@@ -76,6 +76,7 @@ pub enum Plate {
+     Close,
+     Mode(ModeChoice),
+     Use,
++    Crop,
+     SaveAs,
+     Save,
+     Cancel,
+@@ -130,6 +131,7 @@ pub enum Edit {
+ pub enum StudioMsg {
+     Close,
+     Apply,
++    Crop,
+     Undo,
+     Pick(String),
+     PickSaved(usize),
+diff --git a/src/frontend/colour_studio/draw/window.rs b/src/frontend/colour_studio/draw/window.rs
+index 15d16bf..02ddb7a 100644
+--- a/src/frontend/colour_studio/draw/window.rs
++++ b/src/frontend/colour_studio/draw/window.rs
+@@ -110,6 +110,7 @@ fn entries(studio: &ColourStudio) -> Vec<(Slot, f32)> {
+         found.push((cancel, mounts.picking));
+     } else {
+         let apply = if studio.undoable() { PlateId::Undo } else { PlateId::Use };
++        found.push((Slot::Labelled(PlateId::Crop, tr("colour-studio-crop")), mounts.main));
+         found.push((Slot::Labelled(PlateId::SaveAs, tr(SAVE_AS)), mounts.main));
+         found.push((Slot::Apply(apply), mounts.main));
+     }
+diff --git a/src/frontend/colour_studio/program.rs b/src/frontend/colour_studio/program.rs
+index 416721b..0291db4 100644
+--- a/src/frontend/colour_studio/program.rs
++++ b/src/frontend/colour_studio/program.rs
+@@ -437,6 +437,7 @@ fn plate_message(plate: Plate) -> StudioMsg {
+         Plate::Close => StudioMsg::Close,
+         Plate::Mode(mode) => StudioMsg::Mode(mode),
+         Plate::Use => StudioMsg::Apply,
++        Plate::Crop => StudioMsg::Crop,
+         Plate::SaveAs => StudioMsg::SaveAs,
+         Plate::Save => StudioMsg::Save,
+         Plate::Cancel => StudioMsg::CancelSave,
+diff --git a/src/frontend/colour_studio/update.rs b/src/frontend/colour_studio/update.rs
+index 909a6b8..26f1306 100644
+--- a/src/frontend/colour_studio/update.rs
++++ b/src/frontend/colour_studio/update.rs
+@@ -470,6 +470,7 @@ impl ColourStudio {
+         match msg {
+             StudioMsg::Close => return Effect::Close,
+             StudioMsg::Apply => return Effect::Apply,
++            StudioMsg::Crop => {}
+             StudioMsg::Undo => return Effect::Undo,
+             StudioMsg::Pick(key) => self.pick_source(key),
+             StudioMsg::PickSaved(index) => return self.pick_saved(*index),
 diff --git a/src/frontend/ui/bar/catalog.rs b/src/frontend/ui/bar/catalog.rs
 index bb18379..dc8e7ce 100644
 --- a/src/frontend/ui/bar/catalog.rs
@@ -5,12 +266,12 @@ index bb18379..dc8e7ce 100644
 @@ -96,7 +96,7 @@ pub(super) const ICON_WIDGETS: &str = "\u{f072c}";
  pub(super) const ICON_FOLDER: &str = "\u{f024b}";
  pub(crate) const ICON_HIDDEN: &str = "\u{f05f9}";
- 
+
 -pub(super) const SWATCH_CELL_SIZE: f32 = 14.0;
 +pub(super) const SWATCH_CELL_SIZE: f32 = 20.0;
  pub(super) const SWATCH_RADIUS: f32 = 3.0;
  pub(super) const SWATCH_GAP: f32 = 10.0;
- 
+
 diff --git a/src/frontend/ui/bar/model/builder.rs b/src/frontend/ui/bar/model/builder.rs
 index 8e94b02..a4312e8 100644
 --- a/src/frontend/ui/bar/model/builder.rs
@@ -23,9 +284,9 @@ index 8e94b02..a4312e8 100644
 +    let bar_h = 32.0 * scale;
      let mut items = Vec::new();
      let mut x = 0.0f32;
- 
+
 @@ -216,7 +216,7 @@ pub(in crate::frontend::ui::bar) const SWATCH_CELLS: usize = 6;
- 
+
  pub fn verticalize_bar(model: &mut BarModel, max_height: f32, scale: f32) {
      let gap = 3.0 * scale;
 -    let item_h = 24.0 * scale;
@@ -76,7 +337,7 @@ index 8e94b02..a4312e8 100644
 -    *x += w - skew;
 +    *x += w - skew + 4.0 * scale;
  }
- 
+
  fn type_items(
 @@ -456,7 +456,7 @@ fn color_items(items: &mut Vec<BarItem>, x: &mut f32, scale: f32, color: i64) {
              x: *x,
@@ -123,17 +384,30 @@ index 99448c0..a884402 100644
          label: format!("{icon} {current} {arrow}"),
          nerd: true,
 diff --git a/src/frontend/ui/bar/view.rs b/src/frontend/ui/bar/view.rs
-index 03901ed..a81fda2 100644
+index dc52b04..acf2109 100644
 --- a/src/frontend/ui/bar/view.rs
 +++ b/src/frontend/ui/bar/view.rs
-@@ -58,8 +58,8 @@ pub(super) fn draw_filter_bar(
-                 max_y = max_y.max(sy + cell);
-             }
-             if min_x.is_finite() && max_x > min_x && max_y > min_y {
--                let pad_x = 8.0 * bar.scale;
--                let pad_y = 5.0 * bar.scale;
-+                let pad_x = 12.0 * bar.scale;
-+                let pad_y = 6.0 * bar.scale;
-                 let dock_rect = Rectangle::new(
-                     Point::new((min_x - pad_x).max(0.0), (min_y - pad_y).max(0.0)),
-                     Size::new(
+@@ -53,6 +53,23 @@ pub(super) fn draw_filter_bar(
+         if let Some((x, y)) = bar.model.swatch_at
+             && !bar.theme_swatch.is_empty()
+         {
++            let cell = SWATCH_CELL_SIZE * bar.scale;
++            let width = bar.theme_swatch.len().min(SWATCH_CELLS) as f32 * cell;
++            let pad_x = 12.0 * bar.scale;
++            let pad_y = 6.0 * bar.scale;
++            let dock = style_path(
++                x - pad_x,
++                y - pad_y,
++                width + 2.0 * pad_x,
++                cell + 2.0 * pad_y,
++                SWATCH_RADIUS * bar.scale,
++                bar.visual_style,
++            );
++            frame.fill(&dock, control_background(palette, false, false));
++            frame.stroke(
++                &dock,
++                Stroke::default().with_color(control_border(palette, false, false)),
++            );
+             draw_swatch_strip(frame, bar, x, y);
+         }
+         if let Some(rectangle) = bar.menu_rect() {

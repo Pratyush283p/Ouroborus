@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PATCH_FILE="$HOME/.local/share/caelestia/skwd-custom.patch"
+PATCH_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$PATCH_DIR/skwd-paper-clock.patch" ]]; then
+    PATCH_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/caelestia-shell/scripts/skwd-wall"
+fi
 BUILD_ROOT="/tmp/skwd-update-build"
 BIN_DIR="$HOME/.local/bin"
 
@@ -22,13 +25,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ -f "$PATCH_FILE" ]]; then
-    echo "[*] Applying custom features patch ($PATCH_FILE)..."
-    if ! git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_FILE"; then
-        echo "[!] Patch conflict detected! Aborting update so your existing skwd-wall-v2 binary is untouched."
-        exit 1
-    fi
-fi
+git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_DIR/skwd-custom.patch"
+git -C "$BUILD_ROOT/skwd-deck" apply "$PATCH_DIR/skwd-deck-widget-handoff.patch"
+git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-clock.patch"
+git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-widget-reveal.patch"
+git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-overlay.patch"
 
 USE_TMP_RUST=false
 if ! command -v cargo >/dev/null 2>&1; then
@@ -39,14 +40,24 @@ if ! command -v cargo >/dev/null 2>&1; then
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
 
-echo "[*] Building updated skwd-wall-v2..."
-(cd "$BUILD_ROOT/skwd-wall" && cargo build --release --bin skwd-wall)
+echo "[*] Building the picker, wallpaper daemon, Paper manager, and still renderer..."
+(cd "$BUILD_ROOT/skwd-wall" && cargo build --release --locked --bin skwd-wall)
+(cd "$BUILD_ROOT/skwd-deck" && cargo build --release --locked -p skwd-walld)
+(cd "$BUILD_ROOT/skwd-paper" && cargo build --release --locked -p skwd-wall-still -p skwd-paper)
 
-if [[ -f "$BIN_DIR/skwd-wall-v2" ]]; then
-    cp -f "$BIN_DIR/skwd-wall-v2" "$BIN_DIR/skwd-wall-v2.bak"
-fi
-cp -f "$BUILD_ROOT/skwd-wall/target/release/skwd-wall" "$BIN_DIR/skwd-wall-v2"
-chmod +x "$BIN_DIR/skwd-wall-v2"
+install_binary() {
+    local source="$1" target="$BIN_DIR/$2"
+    if [[ -f "$target" ]]; then
+        cp -f "$target" "$target.bak"
+    fi
+    install -m755 "$source" "$target.new"
+    mv -f "$target.new" "$target"
+}
+
+install_binary "$BUILD_ROOT/skwd-wall/target/release/skwd-wall" skwd-wall-v2
+install_binary "$BUILD_ROOT/skwd-deck/target/release/skwd-walld" skwd-walld
+install_binary "$BUILD_ROOT/skwd-paper/target/release/skwd-wall-still" skwd-wall-still
+install_binary "$BUILD_ROOT/skwd-paper/target/release/skwd-paper" skwd-paper-v2
 ln -sf "$BIN_DIR/skwd-wall-v2" "$BIN_DIR/skwd-wall"
 
-echo "[✓] skwd-wall-v2 updated cleanly with all custom features preserved!"
+echo "[✓] Skwd binaries updated. The wallpaper daemon picks up the new build on restart."

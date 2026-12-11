@@ -126,6 +126,19 @@ fi
 # 5. Hyprland autostart check
 echo -e "\n${BOLD}[5/5] Checking Hyprland Autostart Integration...${RESET}"
 HYPR_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.conf"
+HYPR_LUA="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+if [[ -f "$HYPR_LUA" ]] && grep -Fq 'require("hypr-user")' "$HYPR_LUA"; then
+    HYPR_USER="${XDG_CONFIG_HOME:-$HOME/.config}/caelestia/hypr-user.lua"
+    mkdir -p "$(dirname "$HYPR_USER")"
+    if ! grep -Fq 'infinite-desktop-v2' "$HYPR_USER" 2>/dev/null; then
+        cat >> "$HYPR_USER" <<'LUA'
+
+-- Infinite Desktop v2
+dofile((os.getenv("XDG_DATA_HOME") or os.getenv("HOME") .. "/.local/share")
+    .. "/caelestia-shell/scripts/infinite-desktop-v2/init.lua")
+LUA
+    fi
+fi
 if [[ -f "$HYPR_CONF" ]]; then
     if ! grep -q -E "quickshell|ouroborus|caelestia" "$HYPR_CONF"; then
         echo -e "${YELLOW}[?] Hyprland configuration detected without shell autostart.${RESET}"

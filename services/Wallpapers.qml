@@ -41,6 +41,69 @@ Searcher {
     property int maxFps: 30
     property bool settingsLoaded: false
 
+    function setRandom(): void {
+        chooseRandom(false);
+    }
+
+    function setRandomFromSettings(): void {
+        chooseRandom(true);
+    }
+
+    function chooseRandom(fromSettings: bool): void {
+        let candidates = [];
+        if (allEntries && allEntries.length > 0) {
+            for (let i = 0; i < allEntries.length; i++) {
+                let p = allEntries[i].path;
+                if (p && !p.includes("/.thumbs/")) {
+                    candidates.push(p);
+                }
+            }
+        }
+        if (candidates.length === 0) {
+            if (wallpapers.entries) {
+                for (let i = 0; i < wallpapers.entries.length; i++) {
+                    candidates.push(wallpapers.entries[i].path);
+                }
+            }
+            if (liveWallpapers.entries) {
+                for (let i = 0; i < liveWallpapers.entries.length; i++) {
+                    let p = liveWallpapers.entries[i].path;
+                    if (isVideoPath(p) && !p.includes("/.thumbs/")) {
+                        candidates.push(p);
+                    }
+                }
+            }
+        }
+
+        if (candidates.length > 0) {
+            let filtered = candidates.filter(p => p !== actualCurrent);
+            let pool = filtered.length > 0 ? filtered : candidates;
+            let randomIndex = Math.floor(Math.random() * pool.length);
+            queueWallpaper(pool[randomIndex], fromSettings);
+        } else {
+            Quickshell.execDetached(["caelestia", "wallpaper", "-r", ...smartArg]);
+        }
+    }
+
+    function setWallpaper(path: string): void {
+        queueWallpaper(path, false);
+    }
+
+    function setWallpaperFromSettings(path: string): void {
+        queueWallpaper(path, true);
+    }
+
+    function queueWallpaper(path: string, fromSettings: bool): void {
+        const clean = path.startsWith("file://") ? Paths.toLocalFile(path) : path;
+        if (!clean)
+            return;
+
+        applyProc.pendingPath = clean;
+        applyProc.pendingSettingsTransition = fromSettings;
+        if (!applyProc.running)
+            applyProc.startPending();
+    }
+
     FileView {
         id: liveSettingsView
         path: `${Paths.config}/Wallpaper_Settings.json`
@@ -129,42 +192,6 @@ Searcher {
         }
     }
 
-    function setRandom(): void {
-        let candidates = [];
-        if (allEntries && allEntries.length > 0) {
-            for (let i = 0; i < allEntries.length; i++) {
-                let p = allEntries[i].path;
-                if (p && !p.includes("/.thumbs/")) {
-                    candidates.push(p);
-                }
-            }
-        }
-        if (candidates.length === 0) {
-            if (wallpapers.entries) {
-                for (let i = 0; i < wallpapers.entries.length; i++) {
-                    candidates.push(wallpapers.entries[i].path);
-                }
-            }
-            if (liveWallpapers.entries) {
-                for (let i = 0; i < liveWallpapers.entries.length; i++) {
-                    let p = liveWallpapers.entries[i].path;
-                    if (isVideoPath(p) && !p.includes("/.thumbs/")) {
-                        candidates.push(p);
-                    }
-                }
-            }
-        }
-
-        if (candidates.length > 0) {
-            let filtered = candidates.filter(p => p !== actualCurrent);
-            let pool = filtered.length > 0 ? filtered : candidates;
-            let randomIndex = Math.floor(Math.random() * pool.length);
-            setWallpaper(pool[randomIndex]);
-        } else {
-            Quickshell.execDetached(["caelestia", "wallpaper", "-r", ...smartArg]);
-        }
-    }
-
     function isVideoPath(path: string): bool {
         return typeof path === "string" && /\.(mp4|mkv|webm|avi|mov)$/i.test(path);
     }
@@ -208,32 +235,26 @@ Searcher {
         transcodeProc.running = true;
     }
 
-    function setWallpaper(path: string): void {
-        const clean = path.startsWith("file://") ? Paths.toLocalFile(path) : path;
-        if (!clean)
-            return;
-
-        applyProc.pendingPath = clean;
-        if (!applyProc.running)
-            applyProc.startPending();
-    }
-
     Process {
         id: applyProc
 
         property string pendingPath
         property string requestedPath
+        property bool pendingSettingsTransition
+        property bool settingsTransition
 
         function startPending(): void {
             if (!pendingPath)
                 return;
             requestedPath = pendingPath;
+            settingsTransition = pendingSettingsTransition;
             pendingPath = "";
             running = true;
         }
 
         command: ["python3", Quickshell.shellPath("scripts/skwd-apply-wallpaper.py"),
-            requestedPath, Paths.data, `${Quickshell.env("XDG_CONFIG_HOME") || Paths.home + "/.config"}/skwd-wall-v2/config.json`]
+            requestedPath, Paths.data, `${Quickshell.env("XDG_CONFIG_HOME") || Paths.home + "/.config"}/skwd-wall-v2/config.json`,
+            ...(settingsTransition ? ["--settings-transition"] : [])]
         stderr: StdioCollector {
             id: applyErrors
         }

@@ -13,10 +13,13 @@ PageBase {
             kbLayout: Tr.tr("Keyboard layout"),
             audio: Tr.tr("Speakers"),
             microphone: Tr.tr("Microphone"),
-            network: Tr.tr("Network"),
             bluetooth: Tr.tr("Bluetooth"),
             battery: Tr.tr("Battery")
         })
+
+    readonly property var visibleIndices: Config.bar.statusIcons.values
+        .map((item, index) => item.id === "network" ? -1 : index)
+        .filter(index => index >= 0)
 
     title: Tr.tr("Status icons")
     isSubPage: true
@@ -48,10 +51,10 @@ PageBase {
 
             z: 1
             first: true
-            values: Config.bar.statusIcons.values
-            onItemMoved: (from, to) => GlobalConfig.bar.statusIcons.move(from, to)
-            onItemRemoved: index => GlobalConfig.bar.statusIcons.remove(index)
-            onItemToggled: (index, checked) => GlobalConfig.bar.statusIcons.at(index).enabled = checked
+            values: root.visibleIndices.map(index => Config.bar.statusIcons.values[index])
+            onItemMoved: (from, to) => GlobalConfig.bar.statusIcons.move(root.visibleIndices[from], root.visibleIndices[to])
+            onItemRemoved: index => GlobalConfig.bar.statusIcons.remove(root.visibleIndices[index])
+            onItemToggled: (index, checked) => GlobalConfig.bar.statusIcons.at(root.visibleIndices[index]).enabled = checked
         }
 
         DialogSelectButton {

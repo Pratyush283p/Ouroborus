@@ -9,6 +9,7 @@ import qs.components
 import qs.components.controls
 import qs.components.effects
 import qs.services
+import qs.utils
 import qs.modules.nexus.common
 
 PageBase {
@@ -62,7 +63,7 @@ PageBase {
     ]
 
     function getClockworkVariant(id: string) {
-        return clockworkVariants.find(v => v.id === id) || clockworkVariants[0];
+        return clockworkVariants?.find(v => v.id === id) ?? clockworkVariants?.[0];
     }
 
     ColumnLayout {
@@ -521,7 +522,7 @@ PageBase {
 
                                 StyledText {
                                     Layout.fillWidth: true
-                                    text: themeCard.isClockwork ? `Clockwork — ${themeCard.clockworkCurVar.name}` : (themeCard.modelData ? themeCard.modelData.name : "")
+                                    text: themeCard.isClockwork ? `Clockwork — ${themeCard.clockworkCurVar?.name ?? ""}` : (themeCard.modelData ? themeCard.modelData.name : "")
                                     font: Tokens.font.label.large
                                     elide: Text.ElideRight
                                     color: (themeCard.isClockwork && LockThemes.currentTheme === root.selectedClockworkStyle) || (!themeCard.isClockwork && themeCard.isCurrent) ? Colours.palette.m3primary : Colours.palette.m3onSurface
@@ -529,7 +530,7 @@ PageBase {
 
                                 StyledText {
                                     Layout.fillWidth: true
-                                    text: themeCard.isClockwork ? themeCard.clockworkCurVar.description : (themeCard.modelData ? (themeCard.modelData.description || "") : "")
+                                    text: themeCard.isClockwork ? (themeCard.clockworkCurVar?.description ?? "") : (themeCard.modelData ? (themeCard.modelData.description || "") : "")
                                     font: Tokens.font.body.small
                                     color: Colours.palette.m3onSurfaceVariant
                                     elide: Text.ElideRight

@@ -27,7 +27,7 @@ StackView {
 
     Component.onCompleted: {
         openSubPage(0, true);
-        for (const page of nState.subPageIdxStack)
+        for (const page of nState?.subPageIdxStack ?? [])
             openSubPage(page, true);
     }
 

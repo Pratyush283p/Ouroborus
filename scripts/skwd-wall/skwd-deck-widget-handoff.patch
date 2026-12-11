@@ -1,0 +1,527 @@
+diff --git a/crates/skwd-wall-core/src/infrastructure/renderers/commands.rs b/crates/skwd-wall-core/src/infrastructure/renderers/commands.rs
+index 5d13357..3d7b318 100644
+--- a/crates/skwd-wall-core/src/infrastructure/renderers/commands.rs
++++ b/crates/skwd-wall-core/src/infrastructure/renderers/commands.rs
+@@ -639,6 +639,22 @@ impl RendererSupervisor {
+         }
+     }
+
++    pub fn begin_settings_apply(&self) {
++        lock(&self.pause).settings_applying += 1;
++        self.begin_apply();
++        if let Err(error) = self.sync_paper_controls() {
++            log::warn!("paper: settings playback control failed: {error:#}");
++        }
++    }
++
++    pub fn end_settings_apply(&self) {
++        {
++            let mut pause = lock(&self.pause);
++            pause.settings_applying = pause.settings_applying.saturating_sub(1);
++        }
++        self.end_apply();
++    }
++
+     pub fn begin_apply(&self) {
+         let mut pause = lock(&self.pause);
+         let before = pause.policy();
+diff --git a/crates/skwd-wall-core/src/infrastructure/renderers/paper.rs b/crates/skwd-wall-core/src/infrastructure/renderers/paper.rs
+index 7883bed..891fddd 100644
+--- a/crates/skwd-wall-core/src/infrastructure/renderers/paper.rs
++++ b/crates/skwd-wall-core/src/infrastructure/renderers/paper.rs
+@@ -30,7 +30,14 @@ impl RendererSupervisor {
+         self.paper_pending.store(true, Ordering::Relaxed);
+         if let Some(client) = PaperClient::existing()? {
+             let playback = client.capabilities(Startup::ExistingOnly)?.controls.playback;
+-            let policy = lock(&self.pause).playback_policy();
++            let policy = {
++                let pause = lock(&self.pause);
++                if pause.settings_applying > 0 {
++                    super::supervisor::PausePolicy::default()
++                } else {
++                    pause.playback_policy()
++                }
++            };
+             let request = if playback.contains(&PlaybackControl::ScopedPause) {
+                 policy.paper_request()
+             } else {
+diff --git a/crates/skwd-wall-core/src/infrastructure/renderers/supervisor.rs b/crates/skwd-wall-core/src/infrastructure/renderers/supervisor.rs
+index d9990cb..f5db093 100644
+--- a/crates/skwd-wall-core/src/infrastructure/renderers/supervisor.rs
++++ b/crates/skwd-wall-core/src/infrastructure/renderers/supervisor.rs
+@@ -25,6 +25,7 @@ pub struct RendererSupervisor {
+     pub(super) ready: ReadinessRegistry,
+     pub(super) widgets: Mutex<Option<std::sync::Arc<dyn super::WidgetSource>>>,
+     pub(super) widget_sync: Mutex<Option<paper_control::WidgetScene>>,
++    pub(super) widget_transitions: Mutex<Vec<std::os::fd::OwnedFd>>,
+     pub(super) widget_editors: std::sync::atomic::AtomicUsize,
+ }
+
+@@ -37,6 +38,7 @@ pub(super) struct PauseState {
+     pub independent_playback: bool,
+     pub sessions: HashSet<u64>,
+     pub applying: usize,
++    pub settings_applying: usize,
+     pub session_rendering: HashMap<u32, u64>,
+     pub next_session_rendering: u64,
+ }
+diff --git a/crates/skwd-wall-core/src/infrastructure/renderers/widgets.rs b/crates/skwd-wall-core/src/infrastructure/renderers/widgets.rs
+index 975933a..458d37b 100644
+--- a/crates/skwd-wall-core/src/infrastructure/renderers/widgets.rs
++++ b/crates/skwd-wall-core/src/infrastructure/renderers/widgets.rs
+@@ -1,4 +1,5 @@
+ use std::io::Write;
++use std::os::fd::{FromRawFd, OwnedFd};
+ use std::process::ChildStdin;
+ use std::sync::Arc;
+ use std::sync::atomic::Ordering;
+@@ -31,6 +32,22 @@ impl RendererSupervisor {
+         self.widget_editors.load(Ordering::Relaxed) > 0
+     }
+
++    pub(crate) fn track_widget_transition(&self, pid: u32) {
++        if !self.widget_editing() {
++            return;
++        }
++        // A process descriptor becomes readable at exit, without polling the PID
++        // or confusing the end of this transition with a reused PID.
++        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
++        if fd >= 0 {
++            lock(&self.widget_transitions).push(unsafe { OwnedFd::from_raw_fd(fd as i32) });
++        }
++    }
++
++    pub fn take_widget_transitions(&self) -> Vec<OwnedFd> {
++        std::mem::take(&mut *lock(&self.widget_transitions))
++    }
++
+     pub fn committed_widgets(&self, incoming: Option<&str>) -> Option<WidgetScene> {
+         let source = lock(&self.widgets).clone()?;
+         let mut shown: Vec<String> = lock(&self.assignments).values().cloned().collect();
+diff --git a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
+index a2ab402..922b4a8 100644
+--- a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
++++ b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
+@@ -247,7 +247,10 @@ fn play(state: &WallState, request: &DrawRequest<'_>) -> Result<bool> {
+     let replace_all = apply.replace_all;
+     let updates_policy = apply.policy.is_some();
+     state.renderers().sync_paper_controls()?;
+-    adapter.apply_request(apply)?;
++    let result = adapter.apply_request(apply)?;
++    for pid in result.overlay_pids {
++        state.renderers().track_widget_transition(pid);
++    }
+     if !replace_all && let Err(error) = state.renderers().retire_shared_outputs(&selected) {
+         log::warn!(
+             "drawing: committed wallpaper could not retire previous views {selected:?}: {error:#}"
+diff --git a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/handoff.rs b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/handoff.rs
+index 9422758..80b1a97 100644
+--- a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/handoff.rs
++++ b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/handoff.rs
+@@ -68,7 +68,10 @@ pub(super) fn apply(
+     }
+     let previous = crate::audio::read_state(&config.cache_dir());
+     let (apply, candidate, selected) = plan(state, &outputs, &previous, &status, request, targets)?;
+-    PaperClientAdapter::configured(&config).apply_request(apply)?;
++    let result = PaperClientAdapter::configured(&config).apply_request(apply)?;
++    for pid in result.overlay_pids {
++        state.renderers().track_widget_transition(pid);
++    }
+     crate::audio::write_state(&config.cache_dir(), &candidate);
+     for output in selected {
+         let path = if request.kind == wall_proto::kind::WE {
+diff --git a/crates/skwd-wall-core/src/infrastructure/wallpaper/apply/launch.rs b/crates/skwd-wall-core/src/infrastructure/wallpaper/apply/launch.rs
+index 96ae633..84eec30 100644
+--- a/crates/skwd-wall-core/src/infrastructure/wallpaper/apply/launch.rs
++++ b/crates/skwd-wall-core/src/infrastructure/wallpaper/apply/launch.rs
+@@ -811,7 +811,9 @@ pub(crate) struct PreparedRenderer<'a> {
+
+ impl PreparedRenderer<'_> {
+     pub(crate) fn start_transition(&mut self) -> anyhow::Result<()> {
+-        self.transaction.send_line(&paper_control::PaperCommand::pause(false).line())
++        self.transaction.send_line(&paper_control::PaperCommand::pause(false).line())?;
++        self.transaction.state.renderers().track_widget_transition(self.transaction.pid);
++        Ok(())
+     }
+
+     pub(crate) fn finalize(mut self) -> u32 {
+diff --git a/crates/skwd-walld/src/composition/apply.rs b/crates/skwd-walld/src/composition/apply.rs
+index e88ad75..e4b184b 100644
+--- a/crates/skwd-walld/src/composition/apply.rs
++++ b/crates/skwd-walld/src/composition/apply.rs
+@@ -34,6 +34,7 @@ pub(crate) struct TransitionOverride {
+     pub(crate) enabled: Option<bool>,
+     pub(crate) shader: Option<String>,
+     pub(crate) duration_ms: Option<u64>,
++    pub(crate) settings_transition: bool,
+ }
+
+ struct ApplyPolicyWindow<'a> {
+@@ -488,6 +489,10 @@ pub(crate) fn apply_core_locked(
+         prior_entry,
+     };
+     let choice = ManualChoice::begin(state, source)?;
++    let from_settings = transition_override.is_some_and(|options| options.settings_transition);
++    let mut widgets = (!pick_only).then(|| {
++        crate::infrastructure::widgets::HoldScene::new(state, from_settings)
++    });
+     let execution = match kind {
+         wall_proto::kind::STATIC => apply_static_arm(
+             state,
+@@ -506,6 +511,9 @@ pub(crate) fn apply_core_locked(
+         }
+         _ => unreachable!("media decision validates kind"),
+     };
++    if let Some(widgets) = &mut widgets {
++        widgets.capture_transitions();
++    }
+     if let Err(error) = &execution {
+         let target = if path.is_empty() { we_id } else { path };
+         log::warn!("apply gen={generation}: {kind} to={target} output={output} failed: {error:#}");
+@@ -516,7 +524,7 @@ pub(crate) fn apply_core_locked(
+     }
+     let committed = execution.commit(state)?;
+     choice.commit(publisher);
+-    Ok(committed.publish(state, history, publisher, stats))
++    Ok(committed.publish(state, history, publisher, stats, widgets.map(Arc::new)))
+ }
+
+ fn apply_static_arm(
+@@ -883,6 +891,7 @@ pub(crate) fn apply_by_key(
+         && crate::composition::runtime::outdoors::active(&state.config())
+     {
+         Some(TransitionOverride {
++            settings_transition: false,
+             enabled: Some(true),
+             shader: Some(state.config().outdoors_transition_shader()),
+             duration_ms: None,
+diff --git a/crates/skwd-walld/src/composition/apply/phases.rs b/crates/skwd-walld/src/composition/apply/phases.rs
+index b37ab0d..be0a443 100644
+--- a/crates/skwd-walld/src/composition/apply/phases.rs
++++ b/crates/skwd-walld/src/composition/apply/phases.rs
+@@ -8,6 +8,7 @@ use crate::backend::events::EventPublisher;
+ use crate::backend::history::{ApplySource, HistoryRepository};
+ use crate::domain::history::HistoryEntry;
+ use crate::infrastructure::stats::Stats;
++use crate::infrastructure::widgets::HoldScene;
+
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub(super) enum MediaKind {
+@@ -93,7 +94,12 @@ enum PostCommitStep {
+ }
+
+ impl CommittedApply {
+-    fn publish_theme(&self, state: &WallState, connected: impl FnOnce() -> Vec<String>) {
++    fn publish_theme(
++        &self,
++        state: &WallState,
++        connected: impl FnOnce() -> Vec<String>,
++        widgets: Option<Arc<HoldScene>>,
++    ) {
+         let config = state.config().clone();
+         if !config.display().themes_from(&self.0.decision.committed_outputs, connected) {
+             return;
+@@ -110,6 +116,7 @@ impl CommittedApply {
+                 source,
+                 super::theme_delay(),
+                 outdoors.then(|| state.theme().source_generation()),
++                widgets,
+             );
+         }
+     }
+@@ -141,6 +148,7 @@ impl CommittedApply {
+         history: &dyn HistoryRepository,
+         publisher: &dyn EventPublisher,
+         stats: &Stats,
++        mut widgets: Option<Arc<HoldScene>>,
+     ) -> Value {
+         let receipt = &self.0;
+         let decision = &receipt.decision;
+@@ -158,7 +166,9 @@ impl CommittedApply {
+         );
+         let config = state.config().clone();
+         Self::drive_publication(|step| match step {
+-            PostCommitStep::Theme => self.publish_theme(state, skwd_wall_core::outputs::names),
++            PostCommitStep::Theme => {
++                self.publish_theme(state, skwd_wall_core::outputs::names, widgets.take());
++            }
+             PostCommitStep::Stats => {
+                 for _ in &decision.committed_outputs {
+                     stats.applied(decision.media.wire(), applied_identity(decision));
+@@ -351,7 +361,7 @@ mod tests {
+                 ExecutionReceipt::new(decision, None, String::new())
+                     .commit(&state)
+                     .unwrap()
+-                    .publish_theme(&state, || vec!["DP-1".into(), "DP-2".into()]);
++                    .publish_theme(&state, || vec!["DP-1".into(), "DP-2".into()], None);
+                 assert_eq!(state.theme().source_generation() != generation, output == "DP-1");
+                 assert_eq!(state.theme().source().as_deref(), Some("/previous.jpg"));
+             }
+diff --git a/crates/skwd-walld/src/composition/apply/tests.rs b/crates/skwd-walld/src/composition/apply/tests.rs
+index dcf2d27..3b4baf2 100644
+--- a/crates/skwd-walld/src/composition/apply/tests.rs
++++ b/crates/skwd-walld/src/composition/apply/tests.rs
+@@ -802,6 +802,7 @@ fn wallpaper_engine_resolves_request_transition_for_scene_and_video_outputs() {
+                             calls: std::sync::atomic::AtomicUsize::new(0),
+                         };
+                         let request = super::TransitionOverride {
++                            settings_transition: false,
+                             enabled: Some(enabled),
+                             shader: Some(shader.into()),
+                             duration_ms: requested_ms,
+@@ -863,6 +864,7 @@ fn preset_timing_reaches_media() {
+                 calls: std::sync::atomic::AtomicUsize::new(0),
+             };
+             let transition_override = super::TransitionOverride {
++                settings_transition: false,
+                 enabled: None,
+                 shader: Some(paper_control::transitions::PAPER_HEART.into()),
+                 duration_ms: requested_ms,
+diff --git a/crates/skwd-walld/src/infrastructure/rpc/wallpaper.rs b/crates/skwd-walld/src/infrastructure/rpc/wallpaper.rs
+index 9b6c350..73a9022 100644
+--- a/crates/skwd-walld/src/infrastructure/rpc/wallpaper.rs
++++ b/crates/skwd-walld/src/infrastructure/rpc/wallpaper.rs
+@@ -497,6 +497,7 @@ pub(super) fn wall_apply(ctx: &Ctx, req: &Request) -> Response {
+         })
+         .map(str::to_string);
+     let transition_override = crate::composition::apply::TransitionOverride {
++        settings_transition: req.bool_param("settings_transition", false),
+         enabled: req.params.get("transition").and_then(serde_json::Value::as_bool),
+         shader: transition_shader,
+         duration_ms: req
+@@ -505,7 +506,8 @@ pub(super) fn wall_apply(ctx: &Ctx, req: &Request) -> Response {
+             .and_then(serde_json::Value::as_u64)
+             .map(|duration| duration.clamp(50, 10_000)),
+     };
+-    let transition_override = (transition_override.enabled.is_some()
++    let transition_override = (transition_override.settings_transition
++        || transition_override.enabled.is_some()
+         || transition_override.shader.is_some()
+         || transition_override.duration_ms.is_some())
+     .then_some(transition_override);
+diff --git a/crates/skwd-walld/src/infrastructure/theme_worker.rs b/crates/skwd-walld/src/infrastructure/theme_worker.rs
+index f8c33b1..060318f 100644
+--- a/crates/skwd-walld/src/infrastructure/theme_worker.rs
++++ b/crates/skwd-walld/src/infrastructure/theme_worker.rs
+@@ -15,6 +15,7 @@ struct ThemeJob {
+     ready_at: Instant,
+     weather_generation: Option<u64>,
+     clock_dark: Option<bool>,
++    widgets: Option<Arc<crate::infrastructure::widgets::HoldScene>>,
+ }
+
+ impl ThemeJob {
+@@ -41,7 +42,7 @@ impl ThemeJob {
+ static THEME_TX: OnceLock<mpsc::UnboundedSender<ThemeJob>> = OnceLock::new();
+
+ pub(crate) fn theme_apply_async(path: &str) {
+-    theme_apply_after_async(path, Duration::ZERO, None);
++    theme_apply_after_async(path, Duration::ZERO, None, None);
+ }
+
+ pub(crate) fn theme_apply_clock_async(path: &str, dark: bool) {
+@@ -51,6 +52,7 @@ pub(crate) fn theme_apply_clock_async(path: &str, dark: bool) {
+             ready_at: Instant::now(),
+             weather_generation: None,
+             clock_dark: Some(dark),
++            widgets: None,
+         });
+     }
+ }
+@@ -59,6 +61,7 @@ pub(crate) fn theme_apply_after_async(
+     path: &str,
+     delay: Duration,
+     weather_generation: Option<u64>,
++    widgets: Option<Arc<crate::infrastructure::widgets::HoldScene>>,
+ ) {
+     match THEME_TX.get() {
+         Some(sender) => {
+@@ -67,6 +70,7 @@ pub(crate) fn theme_apply_after_async(
+                 ready_at: Instant::now() + delay,
+                 weather_generation,
+                 clock_dark: None,
++                widgets,
+             };
+             let _ = sender.send(job);
+             crate::composition::runtime::studio_clock::reload();
+@@ -104,11 +108,12 @@ async fn worker(
+     events: Arc<crate::infrastructure::events::EventHub>,
+ ) {
+     while let Some(first) = receiver.recv().await {
+-        let job = next_ready(first, &mut receiver).await;
++        let mut job = next_ready(first, &mut receiver).await;
+         let apply_state = Arc::clone(&state);
+         let apply_events = Arc::clone(&events);
+         let _ = tokio::task::spawn_blocking(move || {
+             apply_theme(&apply_state, apply_events.as_ref(), &job);
++            drop(job.widgets.take());
+         })
+         .await;
+     }
+diff --git a/crates/skwd-walld/src/infrastructure/theme_worker/tests.rs b/crates/skwd-walld/src/infrastructure/theme_worker/tests.rs
+index 1d4704e..1e081c8 100644
+--- a/crates/skwd-walld/src/infrastructure/theme_worker/tests.rs
++++ b/crates/skwd-walld/src/infrastructure/theme_worker/tests.rs
+@@ -19,6 +19,7 @@ fn clock_guards_mode() {
+         ready_at: Instant::now(),
+         weather_generation: None,
+         clock_dark: Some(skwd_wall_core::theme::studio::mode_dark(&state.config(), "/clock.jpg")),
++        widgets: None,
+     };
+     assert!(job.current(&state));
+     let wrong = ThemeJob { clock_dark: Some(!job.clock_dark.unwrap()), ..job.clone() };
+@@ -54,6 +55,7 @@ fn clock_uses_profile() {
+         ready_at: Instant::now(),
+         weather_generation: None,
+         clock_dark: Some(skwd_wall_core::theme::studio::mode_dark(&config, "/clock.jpg")),
++        widgets: None,
+     };
+     assert!(job.current(&state));
+ }
+@@ -67,6 +69,7 @@ async fn slot_latest_wins() {
+             ready_at: Instant::now() + Duration::from_secs(1),
+             weather_generation: None,
+             clock_dark: None,
++            widgets: None,
+         })
+         .unwrap();
+     sender
+@@ -75,6 +78,7 @@ async fn slot_latest_wins() {
+             ready_at: Instant::now(),
+             weather_generation: None,
+             clock_dark: None,
++            widgets: None,
+         })
+         .unwrap();
+     let first = receiver.recv().await.unwrap();
+@@ -94,6 +98,7 @@ async fn delayed_job_waits_until_ready() {
+             ready_at: t0 + Duration::from_secs(300),
+             weather_generation: None,
+             clock_dark: None,
++            widgets: None,
+         })
+         .unwrap();
+     let first = receiver.recv().await.unwrap();
+@@ -112,6 +117,7 @@ async fn delay_real_time() {
+             ready_at: t0 + Duration::from_millis(30),
+             weather_generation: None,
+             clock_dark: None,
++            widgets: None,
+         })
+         .unwrap();
+     let first = receiver.recv().await.unwrap();
+@@ -135,6 +141,7 @@ fn stale_weather_jobs_cancel() {
+             ready_at: Instant::now(),
+             weather_generation: Some(state.theme().source_generation()),
+             clock_dark: None,
++            widgets: None,
+         };
+         assert!(job.current(&state));
+         sender.send(job).unwrap();
+@@ -174,6 +181,7 @@ fn other_output_preserves_theme() {
+         ready_at: Instant::now(),
+         weather_generation: Some(state.theme().source_generation()),
+         clock_dark: None,
++        widgets: None,
+     };
+     state.apply().next_generation();
+     assert!(job.current(&state));
+@@ -194,6 +202,7 @@ fn skipped_theme_invalidates_weather() {
+         ready_at: Instant::now(),
+         weather_generation: Some(state.theme().source_generation()),
+         clock_dark: None,
++        widgets: None,
+     };
+     assert!(job.current(&state));
+     state.theme().invalidate_source();
+@@ -230,6 +239,7 @@ fn valid_jobs_publish_palette() {
+             ready_at: Instant::now(),
+             weather_generation: weather.then(|| state.theme().source_generation()),
+             clock_dark: None,
++            widgets: None,
+         };
+         let state = std::sync::Arc::clone(&state);
+         let events = std::sync::Arc::clone(&events);
+diff --git a/crates/skwd-walld/src/infrastructure/widgets.rs b/crates/skwd-walld/src/infrastructure/widgets.rs
+index 7eb891f..035d1c3 100644
+--- a/crates/skwd-walld/src/infrastructure/widgets.rs
++++ b/crates/skwd-walld/src/infrastructure/widgets.rs
+@@ -1,8 +1,9 @@
+ use std::collections::{BTreeSet, HashMap};
++use std::os::fd::{AsRawFd, OwnedFd};
+ use std::path::{Path, PathBuf};
+ use std::sync::mpsc::{Sender, channel};
+ use std::sync::{Arc, Mutex, Weak};
+-use std::time::SystemTime;
++use std::time::{Duration, Instant, SystemTime};
+
+ use paper_control::{
+     Depth, Labels, MAX_OUTLINES, MAX_WIDGETS, MONTHS, Palette, WEEKDAYS, Widget, WidgetScene,
+@@ -142,6 +143,67 @@ pub(crate) fn edit_request(req: &Request) -> Option<bool> {
+     (req.method == rpc::WIDGETS_EDIT).then(|| editing(req).ok()).flatten().map(|edit| edit.active)
+ }
+
++/// Keep the renderer scene empty until the wallpaper and its palette are ready.
++pub(crate) struct HoldScene {
++    state: Arc<WallState>,
++    transitions: Vec<OwnedFd>,
++    hold_playback: bool,
++}
++
++impl HoldScene {
++    pub(crate) fn new(state: &Arc<WallState>, hold_playback: bool) -> Self {
++        set_editing(state, true);
++        if hold_playback {
++            state.renderers().begin_settings_apply();
++        }
++        Self { state: Arc::clone(state), transitions: Vec::new(), hold_playback }
++    }
++
++    pub(crate) fn capture_transitions(&mut self) {
++        self.transitions = self.state.renderers().take_widget_transitions();
++    }
++}
++
++impl Drop for HoldScene {
++    fn drop(&mut self) {
++        let hold_playback = self.hold_playback;
++        let release = move |state: &WallState| {
++            if hold_playback {
++                state.renderers().end_settings_apply();
++            }
++            state.reload_config();
++            set_editing(state, false);
++        };
++        if self.transitions.is_empty() {
++            release(&self.state);
++            return;
++        }
++        let state = Arc::clone(&self.state);
++        let transitions = std::mem::take(&mut self.transitions);
++        std::thread::spawn(move || {
++            // The renderer normally exits at handoff. Bound the wait if it wedges.
++            let deadline = Instant::now() + Duration::from_secs(30);
++            for transition in transitions {
++                let mut poll = libc::pollfd {
++                    fd: transition.as_raw_fd(),
++                    events: libc::POLLIN,
++                    revents: 0,
++                };
++                loop {
++                    let timeout = deadline.saturating_duration_since(Instant::now());
++                    let result = unsafe { libc::poll(&raw mut poll, 1, timeout.as_millis() as i32) };
++                    if result >= 0
++                        || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted
++                    {
++                        break;
++                    }
++                }
++            }
++            release(&state);
++        });
++    }
++}
++
+ pub(crate) fn set_editing(state: &WallState, joined: bool) {
+     if state.renderers().widget_editor(joined) {
+         refresh(state);

@@ -854,23 +854,10 @@ Singleton {
 
     function refreshStatus(callback: var): void {
         getDeviceStatus(output => {
-            const lines = output.trim().split("\n");
-            let connected = false;
-            let activeIf = "";
-            let activeConn = "";
-
-            for (const line of lines) {
-                const parts = line.split(":");
-                if (parts.length >= 4) {
-                    const state = parts[2] || "";
-                    if (isConnectedState(state)) {
-                        connected = true;
-                        activeIf = parts[0] || "";
-                        activeConn = parts[3] || "";
-                        break;
-                    }
-                }
-            }
+            const active = parseDeviceStatusOutput(output, "both").find(iface => isConnectedState(iface.state));
+            const connected = active !== undefined;
+            const activeIf = active?.device ?? "";
+            const activeConn = active?.connection ?? "";
 
             root.isConnected = connected;
             root.activeInterface = activeIf;
@@ -1400,71 +1387,27 @@ Singleton {
     }
 
     function refreshOnConnectionChange(): void {
-        getNetworks(networks => {
-            const newActive = root.active;
-
-            if (newActive && newActive.active) {
-                root.defer(500, () => {
-                    if (root.wirelessInterfaces.length > 0) {
-                        const activeWireless = root.wirelessInterfaces.find(iface => {
-                            return isConnectedState(iface.state);
-                        });
-                        if (activeWireless && activeWireless.device) {
-                            getWirelessDeviceDetails(activeWireless.device, () => {});
-                        }
-                    }
-
-                    if (root.ethernetInterfaces.length > 0) {
-                        const activeEthernet = root.ethernetInterfaces.find(iface => {
-                            return isConnectedState(iface.state);
-                        });
-                        if (activeEthernet && activeEthernet.device) {
-                            getEthernetDeviceDetails(activeEthernet.device, () => {});
-                        }
-                    }
-                });
-            } else {
+        getNetworks(() => {});
+        refreshStatus(() => {});
+        getWirelessInterfaces(interfaces => {
+            const connected = interfaces.find(iface => isConnectedState(iface.state));
+            if (connected)
+                getWirelessDeviceDetails(connected.device, () => {});
+            else
                 root.wirelessDeviceDetails = null;
+        });
+        getEthernetInterfaces(() => {
+            if (root.activeEthernet)
+                getEthernetDeviceDetails(root.activeEthernet.iface, () => {});
+            else
                 root.ethernetDeviceDetails = null;
-            }
-
-            getWirelessInterfaces(() => {});
-            getEthernetInterfaces(() => {
-                if (root.activeEthernet && root.activeEthernet.connected) {
-                    root.defer(500, () => {
-                        if (root.activeEthernet && root.activeEthernet.connected)
-                            getEthernetDeviceDetails(root.activeEthernet.iface, () => {});
-                    });
-                }
-            });
         });
     }
 
     Component.onCompleted: {
         getWifiStatus(() => {});
-        getNetworks(() => {});
         loadSavedConnections(() => {});
-        getEthernetInterfaces(() => {});
-
-        root.defer(2000, () => {
-            if (root.wirelessInterfaces.length > 0) {
-                const activeWireless = root.wirelessInterfaces.find(iface => {
-                    return isConnectedState(iface.state);
-                });
-                if (activeWireless && activeWireless.device) {
-                    getWirelessDeviceDetails(activeWireless.device, () => {});
-                }
-            }
-
-            if (root.ethernetInterfaces.length > 0) {
-                const activeEthernet = root.ethernetInterfaces.find(iface => {
-                    return isConnectedState(iface.state);
-                });
-                if (activeEthernet && activeEthernet.device) {
-                    getEthernetDeviceDetails(activeEthernet.device, () => {});
-                }
-            }
-        });
+        refreshOnConnectionChange();
     }
 
     Component {

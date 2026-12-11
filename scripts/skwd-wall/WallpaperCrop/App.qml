@@ -131,7 +131,9 @@ PanelWindow {
 
         property string croppedPath
 
-        command: ["skwd-helm", "apply", croppedPath]
+        command: ["python3", Quickshell.env("HOME") + "/.local/share/caelestia-shell/scripts/skwd-apply-wallpaper.py",
+            win.imagePath, Quickshell.env("HOME") + "/.local/share/caelestia",
+            (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/skwd-wall-v2/config.json", croppedPath]
         onExited: code => {
             if (code !== 0) {
                 win.saving = false;

@@ -243,3 +243,18 @@ index d004ab3..2d2e58b 100644
      }
 
      pub(crate) fn minutes(self) -> String {
+diff --git a/crates/paper-widgets/src/scene_tests.rs b/crates/paper-widgets/src/scene_tests.rs
+index 60eea1d..1c112df 100644
+--- a/crates/paper-widgets/src/scene_tests.rs
++++ b/crates/paper-widgets/src/scene_tests.rs
+@@ -15,3 +15,10 @@ fn weeks_start_monday() {
+ fn pads_digits() {
+     assert_eq!((at(1).hours(), at(1).minutes()), ("09".to_string(), "05".to_string()));
+ }
++
++#[test]
++fn displays_twelve_hour_clock() {
++    for (hour, expected) in [(0, "12"), (12, "12"), (13, "01"), (23, "11")] {
++        assert_eq!(Moment::civil(hour, 5, 1, 27, 10).hours(), expected);
++    }
++}
