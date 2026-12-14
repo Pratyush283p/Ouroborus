@@ -19,9 +19,6 @@ Item {
     required property Item wallpaper
     // The screen's own state, which carries whether the layout is being rearranged
     property var screenState
-    // How far the bar band's centre sits from the screen's own, so anything that should line up with the notch
-    // (which centres on the band, not the screen) can be shifted by it
-    property real notchOffset: 0
     // Whether the desktop is actually uncovered. Holding a card to rearrange is only offered then:
     // with windows over it there is no desktop to press on, and the cards are faded out anyway
     property bool deskClear: true
@@ -553,7 +550,6 @@ Item {
             y: -editBar.dropIn * (1 - reveal.progress)
         }
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.horizontalCenterOffset: root.notchOffset
         anchors.top: parent.top
         anchors.topMargin: WidgetGrid.margin * WidgetGrid.unit
         spacing: Tokens.spacing.small
