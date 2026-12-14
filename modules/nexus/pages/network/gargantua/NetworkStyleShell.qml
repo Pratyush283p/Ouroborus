@@ -29,6 +29,12 @@ Rectangle {
 
     // a still card runs only long enough to settle, then stays as it is
     property bool settled: false
+
+    onInitialModeChanged: {
+        if (initialMode)
+            store.activeMode = initialMode;
+    }
+
     Timer { running: page.still; interval: 1800; onTriggered: page.settled = true }
     readonly property bool winVisible: shown && !(still && settled)
 
@@ -41,6 +47,7 @@ Rectangle {
     NetworkStore {
         id: store
         live: page.shown && !page.preview
+        enableToasts: true
     }
     readonly property alias netStore: store
     Component.onCompleted: {
@@ -153,6 +160,29 @@ Rectangle {
         enabled: !page.preview && (page.blackHoleMode || page.showRadar)
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    }
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottomMargin: 18
+        z: 38
+        visible: statusLabel.text !== ""
+        width: Math.min(parent.width - 36, statusLabel.implicitWidth + 28)
+        height: statusLabel.implicitHeight + 16
+        radius: height / 2
+        color: ThemeBackend.base
+        border.color: Qt.alpha(page.modeAccent, 0.5)
+
+        Text {
+            id: statusLabel
+            anchors.centerIn: parent
+            width: parent.width - 28
+            color: page.modeAccent
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: store.toastText || (store.pendingBtId === "" ? "" : store.btNeedsBond ? qsTr("Pairing…") : qsTr("Connecting…"))
+        }
     }
 
     // the capsule: [Wi-Fi | BT] (Radar), [Power | Wi-Fi | BT] (Gargantua)

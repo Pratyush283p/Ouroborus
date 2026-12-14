@@ -11,7 +11,7 @@ index b3fa009..0edba82 100644
 +settings-selector-mode-fan = Radial fan
 +settings-selector-mode-carousel = Ring carousel
 diff --git a/shaders/item.wgsl b/shaders/item.wgsl
-index c5ef857..d2bd967 100644
+index c5ef857..b5348d0 100644
 --- a/shaders/item.wgsl
 +++ b/shaders/item.wgsl
 @@ -55,6 +55,8 @@ const BACKFACE: u32 = 32768u;
@@ -50,7 +50,7 @@ index c5ef857..d2bd967 100644
      var base = in.fill;
 +    let deck = (in.misc.w & DECK_THUMBNAIL) != 0u;
 +    // Inset by the same fraction on both axes so the image retains its aspect ratio.
-+    let inset = select(0.0, 0.025 * in.flip.z, deck);
++    let inset = select(0.0, 0.065 * in.flip.z, deck);
 +    let art_ext = max(in.half_ext * (1.0 - 2.0 * inset), vec2(1.0));
      if (in.misc.x > 0u) {
          let norm = clamp(
@@ -59,7 +59,7 @@ index c5ef857..d2bd967 100644
              vec2(0.0),
              vec2(1.0),
          );
-@@ -631,6 +651,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+@@ -631,6 +651,24 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
      if (flip_p > 0.001 && in.misc.x > 0u) {
          base = vec4(flip_color(in, clamp(flip_p, 0.0, 1.0)), base.a);
      }
@@ -70,7 +70,16 @@ index c5ef857..d2bd967 100644
 +        let shine = max(0.0, 1.0 - abs(norm.x + norm.y * 0.22 - in.shape.w) / 0.24);
 +        let inside = select(1.0, clamp(0.5 - art_edge / art_grad, 0.0, 1.0), inset > 0.0);
 +        let picture = mix(base.rgb, vec3(1.0), shine * 0.26 * in.flip.z);
-+        base = vec4(mix(in.fill.rgb, picture, inside), base.a);
++        // An enamel frame with a fine metallic inner rail and corner accents.
++        let card_uv = abs(card_p / max(in.half_ext, vec2(1.0)));
++        let frame_pos = max(card_uv.x, card_uv.y);
++        let rail = (1.0 - smoothstep(0.006, 0.017, abs(frame_pos - (1.0 - inset))));
++        let diagonal = clamp(0.5 + 0.32 * (norm.x - norm.y), 0.0, 1.0);
++        let enamel = mix(vec3(0.024, 0.036, 0.053), vec3(0.077, 0.064, 0.042), diagonal);
++        let metal = mix(vec3(0.20, 0.11, 0.038), vec3(0.73, 0.51, 0.22), diagonal);
++        let corner = smoothstep(0.77, 0.94, min(card_uv.x, card_uv.y));
++        let frame = mix(enamel, metal, clamp(rail * 0.78 + corner * 0.36, 0.0, 1.0));
++        base = vec4(mix(frame, picture, inside), base.a);
 +    }
      base = vec4(mix(base.rgb, in.tint.rgb, in.tint.a), base.a);
  
@@ -309,7 +318,7 @@ index 28a3cf0..d4df2c5 100644
          self.motion.needs_frame = true;
      }
 diff --git a/src/app/scene/core/view_collection.rs b/src/app/scene/core/view_collection.rs
-index b958a9c..7ae379b 100644
+index b958a9c..3689d5d 100644
 --- a/src/app/scene/core/view_collection.rs
 +++ b/src/app/scene/core/view_collection.rs
 @@ -1,7 +1,7 @@
@@ -594,7 +603,7 @@ index b958a9c..7ae379b 100644
              );
              let [cx, cy, hw, hh] = quad.bounds();
              Rectangle { x: cx - hw, y: cy - hh, width: 2.0 * hw, height: 2.0 * hh }
-@@ -180,6 +336,32 @@ impl SceneCore {
+@@ -180,6 +336,33 @@ impl SceneCore {
      }
  }
  
@@ -612,12 +621,13 @@ index b958a9c..7ae379b 100644
 +    let rise = if selected { cubic_in_out(phase(elapsed, 0.0, 1250.0)) } else { 0.0 };
 +    let bloom = if selected { cubic_in_out(phase(elapsed, 2170.0, 1000.0)) } else { 0.0 };
 +    let retreat = if selected { 0.0 } else { phase(elapsed, 0.0, 560.0).powi(3) };
-+    let mid_scale = (h * 0.40 / (145.0 * u)).clamp(1.35, 2.3);
++    let card_height = 270.0 * u;
++    let mid_scale = (h * 0.45 / card_height).clamp(1.35, 2.3);
 +    let stage_scale = lerp(scale, mid_scale, rise);
 +    let x = lerp(center + lift * theta.sin(), w * 0.5, rise);
-+    let y = lerp(h + 1668.0 * u - lift * theta.cos(), h * 0.5, rise) + retreat * 400.0 * u;
++    let y = lerp(h + 1618.0 * u - lift * theta.cos(), h * 0.5, rise) + retreat * 400.0 * u;
 +    let hw = lerp(212.0 * u * stage_scale, w, bloom) * 0.5;
-+    let hh = lerp(145.0 * u * stage_scale, h, bloom) * 0.5;
++    let hh = lerp(card_height * stage_scale, h, bloom) * 0.5;
 +    let camera = Camera { d: h * 2.0, origin: [x, y], shift: [0.0, 0.0] };
 +    let turn = Mat4::from_rotation_z(theta * (1.0 - rise));
 +    let quad = hand::project_quad(&camera, &turn, &hand::card_corners(hw, hh, PAD, PAD));
@@ -627,7 +637,7 @@ index b958a9c..7ae379b 100644
  fn collection_quad(
      vh: f32,
      available_w: f32,
-@@ -189,8 +371,32 @@ fn collection_quad(
+@@ -189,8 +372,32 @@ fn collection_quad(
      selected: bool,
      aspect: f32,
      params: crate::frontend::scene::layout::CollectionParams,
@@ -660,6 +670,18 @@ index b958a9c..7ae379b 100644
      let scale = 1.0 + distance * 0.045;
      let width = size * scale;
      let preview_w = (available_w * 0.76).min(vh * 0.56 * aspect);
+diff --git a/src/app/state/panels.rs b/src/app/state/panels.rs
+index 71e6bd7..2c12ded 100644
+--- a/src/app/state/panels.rs
++++ b/src/app/state/panels.rs
+@@ -8,6 +8,7 @@ pub(crate) type StudioRestore = (
+ 
+ #[derive(Default)]
+ pub(crate) struct StrandEntries {
++    pub(crate) wallpaper: Option<String>,
+     pub(crate) raw: Vec<serde_json::Value>,
+     pub(crate) slots: Vec<usize>,
+     pub(crate) widgets: Vec<paper_control::Widget>,
 diff --git a/src/app/update/arrange/core.rs b/src/app/update/arrange/core.rs
 index e27f7d2..60441f9 100644
 --- a/src/app/update/arrange/core.rs
@@ -791,6 +813,77 @@ index 48b2975..b2a65ed 100644
          Mode::Collection => {
              if app.scene.collection_open_for(idx) {
                  return apply_task(app, idx);
+diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
+index 2e42284..0d5e7a4 100644
+--- a/src/app/update/strand.rs
++++ b/src/app/update/strand.rs
+@@ -44,8 +44,6 @@ pub(in crate::app) fn open(app: &mut App) -> Task<Message> {
+         .map(|(physical, (wide, _))| physical as f32 / wide as f32)
+         .filter(|scale| scale.is_finite() && *scale > 0.0)
+         .unwrap_or_else(crate::frontend::components::surface_scale);
+-    let raw = skwd_config::arr_ref(app.config.root(), widgets::ITEMS).to_vec();
+-    app.panels.strand_entries = entries(raw, name.as_deref());
+     let mut strand = Strand::new(output, scale, name);
+     strand.room = app.panels.strand_entries.room;
+     app.panels.strand = Some(strand);
+@@ -77,7 +75,7 @@ pub(in crate::app) fn entries(raw: Vec<Value>, name: Option<&str>) -> StrandEntr
+         }
+     }
+     let room = MAX_WIDGETS.saturating_sub(total - shown.len());
+-    StrandEntries { raw, slots, widgets: shown, room }
++    StrandEntries { wallpaper: None, raw, slots, widgets: shown, room }
+ }
+ 
+ pub(in crate::app) fn scene(app: &mut App, desk: Desk) {
+@@ -86,18 +84,32 @@ pub(in crate::app) fn scene(app: &mut App, desk: Desk) {
+     };
+     let size = strand.output.map(|side| (side * strand.scale).round() as u32);
+     let named = |wanted: &str| desk.outputs.iter().find(|output| output.name == wanted);
+-    let output = strand.name.as_deref().and_then(named).or_else(|| named(ALL_OUTPUTS));
++    let output = strand.name.as_deref().and_then(named).or_else(|| named(ALL_OUTPUTS))
++        .or_else(|| if desk.outputs.len() == 1 { desk.outputs.first() } else { None });
++    let selected = output.filter(|output| output.name != ALL_OUTPUTS)
++        .map(|output| output.name.clone()).or_else(|| strand.name.clone());
++    let wallpaper = output.map(|output| output.path.clone()).or_else(|| {
++        selected.as_deref().and_then(|name| status(app, name))
++            .filter(|output| output.connected && !output.path.is_empty())
++            .map(|output| output.path.clone())
++    });
+     let fill = output
+         .map_or_else(|| app.config.str_path(display::FILL_MODE), |output| output.fill.clone());
+     let request = Request {
+-        wallpaper: output.map(|output| std::path::PathBuf::from(&output.path)),
++        wallpaper: wallpaper.as_ref().map(std::path::PathBuf::from),
+         fill: desktop::fill_mode(&fill),
+         background: output.map(|output| output.background).unwrap_or_default(),
+         size,
+         outlines: desk.scene.outlines.clone(),
+         font: desk.scene.font.clone(),
+     };
++    let raw = desk.scene.widgets.iter().map(|widget| json!(widget)).collect();
++    let mut live = entries(raw, selected.as_deref());
++    live.wallpaper = wallpaper;
++    app.panels.strand_entries = live;
+     if let Some(strand) = app.panels.strand.as_mut() {
++        strand.name = selected;
++        strand.room = app.panels.strand_entries.room;
+         strand.scene = Some(desk.scene);
+     }
+     let sender = app.runtime_state.wake_tx.clone();
+@@ -196,12 +208,7 @@ pub(in crate::app) fn save(app: &mut App, items: Vec<Saved>) {
+     let entries = &app.panels.strand_entries;
+     let merged = merge(entries.raw.clone(), &entries.slots, items, |widget| json!(widget));
+     let items = Value::Array(merged);
+-    if let Some(path) = app.panels.strand.as_ref().and_then(|strand| strand.name.as_deref())
+-        .and_then(|name| status(app, name))
+-        .filter(|status| !status.path.is_empty() && status.kind != crate::contracts::media::MediaKind::WallpaperEngine)
+-        .map(|status| status.path.as_str())
+-        .or(app.daemon.current_wallpaper_art.as_deref())
+-    {
++    if let Some(path) = entries.wallpaper.as_deref() {
+         crate::app::helpers::save_wallpaper_widgets(path, &items);
+     }
+     super::settings_policy::save_value(app, widgets::ITEMS, &items);
 diff --git a/src/app/view/composition.rs b/src/app/view/composition.rs
 index 940be88..7aeaeec 100644
 --- a/src/app/view/composition.rs
@@ -873,6 +966,20 @@ index 0000000..2bae72b
 +            50.0 * u, h - 96.0 * u)
 +    ].into())
 +}
+diff --git a/src/app/warm.rs b/src/app/warm.rs
+index 6768559..7d47dcd 100644
+--- a/src/app/warm.rs
++++ b/src/app/warm.rs
+@@ -41,6 +41,9 @@ pub(crate) fn adopt_first_window(
+     app.scene.begin_open_fade();
+     app.retick();
+     log::info!("adopted initial surface {id:?} as the overlay");
++    if crate::infrastructure::runtime::startup_panel().as_deref() == Some("widgets") {
++        return iced::Task::done(Message::OpenWidgets);
++    }
+     iced::Task::none()
+ }
+ 
 diff --git a/src/contracts/picker/mode.rs b/src/contracts/picker/mode.rs
 index 24050fd..71a7b9b 100644
 --- a/src/contracts/picker/mode.rs
@@ -1026,3 +1133,54 @@ index 04bf480..7332f3c 100644
              mode => mode.as_key(),
          })
      }
+diff --git a/src/infrastructure/runtime/desktop.rs b/src/infrastructure/runtime/desktop.rs
+index 74e328e..cdf2e1f 100644
+--- a/src/infrastructure/runtime/desktop.rs
++++ b/src/infrastructure/runtime/desktop.rs
+@@ -11,11 +11,14 @@ pub fn is_niri() -> bool {
+ }
+ 
+ pub fn startup_panel() -> Option<String> {
+-    if std::env::args().skip(1).any(|argument| argument == "--mixer") {
+-        Some("mixer".to_string())
+-    } else {
+-        std::env::var("SKWD_WALL_START").ok()
+-    }
++    std::env::args()
++        .skip(1)
++        .find_map(|argument| match argument.as_str() {
++            "--mixer" => Some("mixer".to_owned()),
++            "--widgets" => Some("widgets".to_owned()),
++            _ => None,
++        })
++        .or_else(|| std::env::var("SKWD_WALL_START").ok())
+ }
+ 
+ pub fn startup_profile() -> Option<String> {
+diff --git a/src/main.rs b/src/main.rs
+index febf62a..cf63cce 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -87,8 +87,9 @@ fn main() {
+     if args.help {
+         println!("skwd-wall-v2 {}", env!("CARGO_PKG_VERSION"));
+         println!(
+-            "usage: skwd-wall-v2 [--mixer] [--profile NAME] [--debug] [--version | -V]  (no arguments launches the picker)"
++            "usage: skwd-wall-v2 [--mixer | --widgets] [--profile NAME] [--debug] [--version | -V]  (no arguments launches the picker)"
+         );
++        println!("  --widgets  Open the depth-widget editor directly.");
+         println!("  --mixer  Open the wallpaper mixer directly, including in a running instance.");
+         println!("  --profile NAME  Open the picker in a library profile for this launch only.");
+         println!("control commands delegate to skwd-helm:\n");
+diff --git a/src/shell/shell.rs b/src/shell/shell.rs
+index 9e5e9dd..e489e9e 100644
+--- a/src/shell/shell.rs
++++ b/src/shell/shell.rs
+@@ -318,6 +318,7 @@ pub(super) fn startup_control_command(
+ ) -> Option<String> {
+     match (start, profile) {
+         (Some("mixer"), _) => Some("open mixer\n".into()),
++        (Some("widgets"), _) => Some("widgets\n".into()),
+         (Some("theme-audition"), _) => Some("open theme-audition\n".into()),
+         (_, Some(id)) => {
+             Some(format!("{} {id}\n", crate::infrastructure::runtime::PROFILE_COMMAND))

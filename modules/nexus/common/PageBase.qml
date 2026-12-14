@@ -16,6 +16,7 @@ ColumnLayout {
     required property NexusState nState
     property bool isSubPage
     property bool hideHeader: false
+    property bool contentInsets: true
 
     // Set by a page that has steps of its own inside it, so the back arrow walks back through those
     // before it leaves the page. Without it the arrow always closes the whole sub-page, which from
@@ -140,8 +141,8 @@ ColumnLayout {
         Layout.fillHeight: true
 
         Layout.topMargin: -topMargin
-        topMargin: Tokens.padding.large
-        bottomMargin: Tokens.padding.extraLarge
+        topMargin: root.contentInsets ? Tokens.padding.large : 0
+        bottomMargin: root.contentInsets ? Tokens.padding.extraLarge : 0
 
         contentHeight: root.contentChild?.implicitHeight ?? 0
         contentItem.children: [root.contentChild]

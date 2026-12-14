@@ -7,6 +7,8 @@ QtObject {
     id: state
 
     property ShellScreen screen
+    property BluetoothAdapter networkBluetoothAdapter
+    property string networkMode: "wifi"
     property bool isWindow
     property bool animatingContainer
     property bool navCollapsed: false

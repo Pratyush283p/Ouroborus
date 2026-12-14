@@ -51,6 +51,11 @@ Item {
     }
 
     function detach(mode: string): void {
+        if (mode === "network" || mode === "bluetooth") {
+            close();
+            WindowFactory.openNamedPage(mode);
+            return;
+        }
         setAnims(true);
         if (mode === "winfo") {
             detachedMode = mode;

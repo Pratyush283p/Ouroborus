@@ -216,7 +216,7 @@ QtObject {
             // Network & Devices
             StackPage {
                 Component {
-                    NetworkPage {}
+                    NetworkPage { initialMode: nState.networkMode }
                 }
                 Component {
                     EthernetDetailPage {}

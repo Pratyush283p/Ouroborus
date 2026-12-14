@@ -501,9 +501,7 @@ Scope {
 
         // Opens Nexus on one settings page, e.g. `caelestia shell nexus openPage updates` (see PageRegistry)
         function openPage(page: string): void {
-            WindowFactory.create(null, {
-                startPage: page
-            });
+            WindowFactory.openNamedPage(page);
         }
 
         target: "nexus"

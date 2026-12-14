@@ -48,6 +48,7 @@ ShellRoot {
         // waiting on someone to go and look at it before it could ring
         Alarms;
         ShellBranding;
+        WindowLayout;
         AiUsage;
     }
 

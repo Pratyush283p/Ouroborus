@@ -403,6 +403,44 @@ PageBase {
         width: root.cappedWidth
         spacing: Tokens.spacing.large
 
+        ConnectedRect {
+            searchLabel: Tr.tr("Window mode")
+            Layout.fillWidth: true
+            implicitHeight: windowModeRow.implicitHeight + Tokens.padding.medium * 2
+
+            RowLayout {
+                id: windowModeRow
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.medium
+                spacing: Tokens.spacing.small
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Tr.tr("Window mode")
+                    font: Tokens.font.body.medium
+                }
+
+                TextButton {
+                    text: Tr.tr("Tiled")
+                    type: TextButton.Tonal
+                    isToggle: true
+                    checked: !WindowLayout.floating
+                    onClicked: WindowLayout.setFloating(false)
+                }
+
+                TextButton {
+                    text: Tr.tr("Floating")
+                    type: TextButton.Tonal
+                    isToggle: true
+                    checked: WindowLayout.floating
+                    onClicked: WindowLayout.setFloating(true)
+                }
+            }
+        }
+
         StyledText {
             Layout.fillWidth: true
             wrapMode: Text.Wrap

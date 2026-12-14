@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Bluetooth
+import Quickshell.Io
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
@@ -19,7 +20,17 @@ PageBase {
     property bool sideDrawerOpen: false
     property string initialMode: "wifi"
 
+    readonly property PersistentProperties adapterPreferences: PersistentProperties {
+        id: adapterPrefs
+
+        property string wifiName: ""
+        property string bluetoothId: ""
+
+        reloadableId: "networkAdapterPreferences"
+    }
+
     hideHeader: root.gargantuaView
+    contentInsets: !root.gargantuaView
     title: root.gargantuaView ? "" : (root.initialMode === "bt" ? Tr.tr("Connected devices") : Tr.tr("Network & Devices"))
 
     ColumnLayout {
@@ -30,7 +41,7 @@ PageBase {
         spacing: Tokens.spacing.extraSmall / 2
 
         Timer {
-            running: root.visible && Nmcli.wifiEnabled
+            running: root.visible && !root.gargantuaView && Nmcli.wifiEnabled
             repeat: true
             triggeredOnStart: true
             interval: GlobalConfig.nexus.networkRescanInterval
@@ -45,7 +56,7 @@ PageBase {
 
         Connections {
             function onWifiEnabledChanged(): void {
-                if (Nmcli.wifiEnabled)
+                if (!root.gargantuaView && Nmcli.wifiEnabled)
                     wifiScanDelay.start();
             }
             target: Nmcli
@@ -73,20 +84,12 @@ PageBase {
         // =====================================================================
         // FULL-WINDOW GARGANTUA BLACK HOLE ORBIT VIEW
         // =====================================================================
-        Item {
+        ClipRect {
             id: gargantuaContainer
             Layout.fillWidth: true
-            Layout.preferredHeight: root.gargantuaView ? (root.flickable.height + root.flickable.topMargin + root.flickable.bottomMargin) : 560
-            Layout.topMargin: root.gargantuaView ? -root.flickable.topMargin : 0
-            Layout.bottomMargin: root.gargantuaView ? -root.flickable.bottomMargin : 0
+            Layout.preferredHeight: root.gargantuaView ? root.flickable.height : 0
             visible: root.gargantuaView
-            clip: true
-
-            Rectangle {
-                anchors.fill: parent
-                color: "#020204"
-                z: -1
-            }
+            radius: Tokens.rounding.large
 
             Gargantua.NetworkStyleShell {
                 id: styleShell
@@ -95,6 +98,8 @@ PageBase {
                 initialMode: root.initialMode
                 modeSwitcherRightMargin: 18 + (root.nState.isWindow ? 44 : 32)
                 shown: root.visible && gargantuaContainer.visible
+                netStore.wifiAdapterName: adapterPrefs.wifiName
+                netStore.bluetoothAdapterId: adapterPrefs.bluetoothId
             }
 
             // Top-Left Floating HUD: Ethernet Status Badge
@@ -238,6 +243,57 @@ PageBase {
                             IconButton {
                                 icon: "close"
                                 onClicked: root.sideDrawerOpen = false
+                            }
+                        }
+
+                        StyledText {
+                            text: Tr.tr("Wi-Fi adapter")
+                            font: Tokens.font.title.small
+                        }
+
+                        Repeater {
+                            model: root.sideDrawerOpen ? styleShell.netStore.wifiAdapters : []
+
+                            delegate: RowButton {
+                                id: wifiAdapterRow
+
+                                required property var modelData
+                                property string vendor
+
+                                icon: "wifi"
+                                text: vendor || modelData.name
+                                subtext: modelData.name
+                                disabled: styleShell.netStore.connectingId !== ""
+                                trailingIcon: styleShell.netStore.wifiDevice === modelData ? "check" : ""
+                                onClicked: adapterPrefs.wifiName = modelData.name
+
+                                Process {
+                                    running: true
+                                    command: ["nmcli", "-g", "GENERAL.VENDOR", "device", "show", wifiAdapterRow.modelData.name]
+                                    stdout: StdioCollector {
+                                        onStreamFinished: wifiAdapterRow.vendor = text.trim()
+                                    }
+                                }
+                            }
+                        }
+
+                        StyledText {
+                            text: Tr.tr("Bluetooth adapter")
+                            font: Tokens.font.title.small
+                        }
+
+                        Repeater {
+                            model: root.sideDrawerOpen ? styleShell.netStore.bluetoothAdapters : []
+
+                            delegate: RowButton {
+                                required property var modelData
+
+                                icon: "bluetooth"
+                                text: modelData.name || modelData.adapterId
+                                subtext: modelData.adapterId
+                                disabled: styleShell.netStore.connectingId !== ""
+                                trailingIcon: styleShell.netStore.adapter === modelData ? "check" : ""
+                                onClicked: adapterPrefs.bluetoothId = modelData.adapterId
                             }
                         }
 
@@ -401,8 +457,8 @@ PageBase {
                                     }
 
                                     StyledText {
-                                        text: (Bluetooth.defaultAdapter?.enabled ?? false) ? Tr.tr("Enabled") : Tr.tr("Disabled")
-                                        color: (Bluetooth.defaultAdapter?.enabled ?? false) ? Colours.palette.m3primary : Colours.palette.m3outline
+                                        text: styleShell.netStore.btPower ? Tr.tr("Enabled") : Tr.tr("Disabled")
+                                        color: styleShell.netStore.btPower ? Colours.palette.m3primary : Colours.palette.m3outline
                                         font: Tokens.font.label.small
                                     }
                                 }
@@ -413,7 +469,8 @@ PageBase {
                                     trailingIcon: "chevron_right"
                                     onClicked: {
                                         root.sideDrawerOpen = false;
-                                        root.nState.openSubPage(2); // Bluetooth pairing
+                                        root.nState.networkBluetoothAdapter = styleShell.netStore.adapter;
+                                        root.nState.openSubPage(8);
                                     }
                                 }
                             }

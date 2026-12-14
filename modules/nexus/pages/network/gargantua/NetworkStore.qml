@@ -15,7 +15,6 @@ import Quickshell.Networking
 // gives the answer (a wrong password's new, failed profile is forgotten again).
 Item {
     id: store
-    visible: false
 
     property bool live: false
     property string activeMode: "wifi"           // "wifi" | "bt"
@@ -24,7 +23,11 @@ Item {
     property string soundProfile: "B"
 
     // ---------- power ----------
-    readonly property var adapter: Bluetooth.defaultAdapter
+    property string wifiAdapterName: ""
+    property string bluetoothAdapterId: ""
+    readonly property var wifiAdapters: listOf(Networking.devices).filter(d => d.type === DeviceType.Wifi)
+    readonly property var bluetoothAdapters: listOf(Bluetooth.adapters)
+    readonly property var adapter: bluetoothAdapters.find(d => d.adapterId === bluetoothAdapterId) ?? Bluetooth.defaultAdapter
     readonly property bool wifiPower: Networking.wifiEnabled
     readonly property bool btPower: !!adapter && adapter.enabled
     property string powerPendingMode: ""         // "" | "wifi" | "bt"
@@ -36,6 +39,8 @@ Item {
     property bool searchOpen: false
     property bool scanning: false
     property string connectingId: ""
+    property string pendingBtId: ""
+    property bool btNeedsBond: false
     property string passwordPromptId: ""
     property string passwordError: ""
     property string selectedId: ""
@@ -63,6 +68,8 @@ Item {
     readonly property bool wifiConnected: wifiPower && !!connectedWifi
     readonly property bool btConnected: btPower && connectedBtList.length > 0
 
+    visible: false
+
     function firstMatch(arr, pred) {
         for (let i = 0; i < arr.length; i++) if (pred(arr[i])) return arr[i];
         return null;
@@ -83,25 +90,27 @@ Item {
         for (let i = 0; i < n; i++) if (v[i]) out.push(v[i]);
         return out;
     }
-    // looked up again on every rebuild: the device object can be replaced while Wi-Fi is switched off and on
-    property var wifiDevice: null
-    function findWifiDevice() {
-        const d = listOf(Networking.devices).find(x => x.type === DeviceType.Wifi) || null;
-        if (d !== wifiDevice) wifiDevice = d;
-    }
+    readonly property var wifiDevice: wifiAdapters.find(d => d.name === wifiAdapterName) ?? wifiAdapters[0] ?? null
     readonly property string wifiIface: wifiDevice ? (wifiDevice.name || "") : ""
     function findNet(id) { return wifiDevice ? listOf(wifiDevice.networks).find(n => n.name === id) || null : null; }
     function findBt(mac) { return adapter ? listOf(adapter.devices).find(d => d.address === mac) || null : null; }
 
     // scanning runs only while the style is shown, in its own mode, with the radio on
     Binding { target: store.wifiDevice; property: "scannerEnabled"; value: store.activeMode === "wifi" && store.wifiPower; when: !!store.wifiDevice && store.live }
-    Binding { target: store.adapter; property: "discovering"; value: store.activeMode === "bt" && store.btPower; when: !!store.adapter && store.live }
+    Binding { target: store.adapter; property: "discovering"; value: store.activeMode === "bt" && store.btPower && !store.connectingId; when: !!store.adapter && store.live }
 
     // ---------- rebuilding the lists (debounced; every change of a network or device asks for it) ----------
     function requestRebuild() { rebuildTimer.restart(); }
     Timer { id: rebuildTimer; interval: 120; onTriggered: store.rebuild() }
     onLiveChanged: if (live) { rebuild(); readSaved(); }
-    onWifiDeviceChanged: requestRebuild()
+    onWifiDeviceChanged: {
+        selectedId = "";
+        passwordPromptId = "";
+        passwordError = "";
+        requestRebuild();
+        readLink();
+        readSaved();
+    }
     onAdapterChanged: requestRebuild()
 
     // ---------- keeping the previous network on screen while another is tried ----------
@@ -143,7 +152,6 @@ Item {
     }
 
     function rebuild() {
-        findWifiDevice();
         const nets = wifiDevice && wifiPower ? listOf(wifiDevice.networks) : [];
         const wifi = [];
         // While another network is being tried, NetworkManager drops the current one at once (one radio). The
@@ -177,18 +185,19 @@ Item {
         for (const d of devs) {
             const mac = d.address || "";
             if (!mac) continue;
-            const paired = d.paired || d.bonded;
-            const name = d.deviceName || d.name || "";
-            if (!name && !paired) continue;
-            const kind = btKind(d.icon || "", name);
+            const paired = pairingComplete(d);
+            const isAddress = value => /^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(value);
+            const name = [d.name, d.deviceName].find(value => value && !isAddress(value));
+            if (!name && !paired && !d.connected && !d.icon) continue;
+            const kind = btKind(d.icon || "", name || "");
             const profile = btProfiles[mac.toLowerCase()] || "";
             bt.push({
-                id: mac, mac: mac, name: name || mac,
+                id: mac, mac: mac, name: name || kind.name,
                 kind: kind.name, icon: kind.glyph,
                 sig: paired ? 72 : 55, sigKnown: false,
                 battery: d.batteryAvailable ? Math.round(d.battery * 100) : -1,
                 profile: profile, hasAudioProfile: profile === "Hi-Fi (A2DP)" || profile === "Headset (HFP)",
-                paired: paired, connected: d.connected
+                paired: paired, connected: d.connected && (paired || pendingBtId !== mac)
             });
         }
         bt.sort((a, b) => (b.connected - a.connected) || (b.paired - a.paired) || a.name.localeCompare(b.name));
@@ -232,9 +241,9 @@ Item {
         delegate: Connections {
             required property var modelData
             target: modelData
-            function onConnectedChanged() { store.requestRebuild(); }
-            function onPairedChanged() { store.requestRebuild(); store.onBtPaired(modelData); }
-            function onBondedChanged() { store.requestRebuild(); }
+            function onConnectedChanged() { store.onBtState(modelData); }
+            function onPairedChanged() { store.onBtState(modelData); }
+            function onBondedChanged() { store.onBtState(modelData); }
             function onNameChanged() { store.requestRebuild(); }
             function onDeviceNameChanged() { store.requestRebuild(); }
             function onBatteryChanged() { store.requestRebuild(); }
@@ -559,15 +568,27 @@ Item {
     function onWifiFailed(name, reason) {
         if (name === pskId || name === connectingId || name === assumeId) doubt(name);
     }
-    // a password check succeeds once that network is connected; a plain connect ends there too
+
+    function pairingComplete(device) {
+        // Audio devices can report Paired on the temporary link before BlueZ has a bond.
+        return device.bonded || (!/^audio-/.test(device.icon || "") && device.paired);
+    }
+
+    // A password check and a plain connection both finish when the network connects.
     function settlePending() {
         const real = nets_realConnected();
         if (pskId !== "" && real === pskId) pskDone(true);
         if (assumeId !== "" && real === assumeId) { assumeId = ""; heldId = ""; prevId = ""; }
         if (heldId !== "" && real === heldId && pskId === "" && connectingId === "") { heldId = ""; prevId = ""; }
-        const done = activeMode === "wifi" ? real === connectingId
-                                           : btDevices.some(d => d.id === connectingId && d.connected);
+        const done = pendingBtId === "" ? real === connectingId
+            : !btNeedsBond && !bondSettle.running && btDevices.some(d => d.id === pendingBtId && d.paired && d.connected);
         if (connectingId !== "" && done) {
+            if (pendingBtId !== "") {
+                focusedBtMac = pendingBtId;
+                pendingBtId = "";
+                btNeedsBond = false;
+                Sounds.playSfx("network/connect.wav", 0.72);
+            }
             connectingId = "";
             connectTimeout.stop();
         }
@@ -578,11 +599,23 @@ Item {
     }
     Timer {
         id: connectTimeout
-        interval: 20000
+        interval: store.btNeedsBond ? 40000 : 20000
         onTriggered: {
             const was = store.connectingId;
+            const device = store.findBt(store.pendingBtId);
+            const bluetooth = store.pendingBtId !== "";
+            const pairing = store.btNeedsBond;
             store.connectingId = "";
-            if (store.nets_realConnected() !== was) store.restorePrevious();
+            store.pendingBtId = "";
+            store.btNeedsBond = false;
+            bondSettle.stop();
+            if (bluetooth) {
+                if (pairing && device?.pairing) device.cancelPair();
+                console.warn("Bluetooth " + (pairing ? "pairing" : "connection") + " timed out for " + (device?.name || was));
+                store.showToast(pairing ? "Pairing did not complete. Put the device in pairing mode and retry." : "Bluetooth connection timed out.");
+            } else if (store.nets_realConnected() !== was) {
+                store.restorePrevious();
+            }
         }
     }
 
@@ -607,21 +640,44 @@ Item {
             net.connect();
         } else {
             const d = findBt(id);
-            if (!d || d.connected) return;
+            if (!d || (d.connected && pairingComplete(d))) return;
             connectingId = id;
-            d.trusted = true;
-            if (d.paired || d.bonded) d.connect();
-            else { pairThenConnect = id; d.pair(); }
+            pendingBtId = id;
+            btNeedsBond = !pairingComplete(d);
+            if (btNeedsBond) {
+                d.pair();
+            } else {
+                d.trusted = true;
+                d.connect();
+            }
         }
         connectTimeout.restart();
     }
-    property string pairThenConnect: ""
-    function onBtPaired(d) {
-        if (d && d.paired && d.address === pairThenConnect) {
-            pairThenConnect = "";
-            d.connect();
+
+    function onBtState(d) {
+        requestRebuild();
+        if (d.address !== pendingBtId)
+            return;
+        console.info("Bluetooth " + d.name + ": connected=" + d.connected + " paired=" + d.paired + " bonded=" + d.bonded);
+        if (btNeedsBond && pairingComplete(d)) {
+            btNeedsBond = false;
+            d.trusted = true;
+            bondSettle.restart();
         }
     }
+
+    Timer {
+        id: bondSettle
+        interval: 1500
+        onTriggered: {
+            const device = store.findBt(store.pendingBtId);
+            // BlueZ can close the temporary pairing link after saving the bond.
+            if (device && store.pairingComplete(device) && !device.connected)
+                device.connect();
+            store.requestRebuild();
+        }
+    }
+
     function markWifiSaved(id) {}
     // may this be connected without a password? (open, saved, or a Bluetooth device)
     function canConnect(item) { return !!item && (activeMode === "bt" || !item.locked || item.saved); }
@@ -638,8 +694,7 @@ Item {
             assumeId = id;
             heldId = "";
         }
-        if (activeMode === "bt") focusedBtMac = id;
-        Sounds.playSfx("network/connect.wav", 0.72);
+        if (activeMode === "wifi") Sounds.playSfx("network/connect.wav", 0.72);
         if (!keepOpen) searchOpen = false;
     }
     function disconnectItem(id, keepOpen) {

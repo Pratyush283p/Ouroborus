@@ -18,6 +18,8 @@ Item {
     }
     property color blobColour: Colours.tPalette.m3surfaceContainerLow
 
+    readonly property real paneInset: Tokens.padding.medium
+
     signal close
 
     implicitWidth: Math.round(implicitHeight * Tokens.sizes.nexus.ratio)
@@ -45,9 +47,9 @@ Item {
         radius: Tokens.rounding.large
 
         borderLeft: navPane.width + navPane.anchors.margins * 2
-        borderRight: Tokens.padding.medium
-        borderTop: Tokens.padding.medium
-        borderBottom: Tokens.padding.medium
+        borderRight: root.paneInset
+        borderTop: root.paneInset
+        borderBottom: root.paneInset
     }
 
     IconButton {
@@ -114,8 +116,8 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.leftMargin: navPane.anchors.margins + anchors.margins
-        anchors.margins: Tokens.padding.extraLarge
+        anchors.leftMargin: root.isGargantua ? navPane.anchors.margins : navPane.anchors.margins + anchors.margins
+        anchors.margins: root.isGargantua ? root.paneInset : Tokens.padding.extraLarge
 
         nState: nState
     }

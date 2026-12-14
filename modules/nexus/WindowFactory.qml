@@ -15,6 +15,13 @@ Singleton {
         nexusComp.createObject(parent ?? dummy, props);
     }
 
+    function openNamedPage(page: string): void {
+        create(null, {
+            startPage: page === "bluetooth" ? "network" : page,
+            networkMode: page === "bluetooth" ? "bt" : "wifi"
+        });
+    }
+
     function openWallpaperSettings(): void {
         const win = nexusComp.createObject(dummy);
         if (win && win.nexus) {
@@ -52,8 +59,9 @@ Singleton {
 
             // Key of the settings page to open on (see PageRegistry), e.g. "updates"; empty for the default page
             property string startPage
+            property string networkMode: "wifi"
 
-            color: Colours.tPalette.m3surface
+            color: "transparent"
             surfaceFormat.opaque: false
 
             onVisibleChanged: {
@@ -86,17 +94,20 @@ Singleton {
                 }
             }
 
-            Nexus {
-                id: nexus
-
+            ClipRect {
                 anchors.fill: parent
-                nState.screen: win.screen
-                nState.isWindow: true
-                onClose: win.destroy()
-            }
+                radius: Tokens.rounding.extraLarge
+                color: Colours.tPalette.m3surface
 
-            Behavior on color {
-                CAnim {}
+                Nexus {
+                    id: nexus
+
+                    anchors.fill: parent
+                    nState.screen: win.screen
+                    nState.isWindow: true
+                    nState.networkMode: win.networkMode
+                    onClose: win.destroy()
+                }
             }
         }
     }

@@ -1598,6 +1598,14 @@ QtObject {
             page: "layout",
             path: [],
             title: Tr.tr("Layout"),
+            label: Tr.tr("Window mode"),
+            subtext: Tr.tr("Choose automatic tiling or movable floating windows"),
+            keywords: "tiling floating draggable resize windows"
+        },
+        {
+            page: "layout",
+            path: [],
+            title: Tr.tr("Layout"),
             label: Tr.tr("Move the bar"),
             subtext: Tr.tr("Drag the taskbar, dashboard, launcher and notch to another screen edge"),
             keywords: "position place relocate side edge"

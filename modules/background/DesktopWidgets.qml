@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import "../../utils/widgetgrid.js" as WidgetGrid
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
@@ -552,11 +553,15 @@ Item {
             y: -editBar.dropIn * (1 - reveal.progress)
         }
         anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: root.notchOffset
         anchors.top: parent.top
         anchors.topMargin: WidgetGrid.margin * WidgetGrid.unit
         spacing: Tokens.spacing.small
 
         Pill {
+            id: addButton
+
+            Layout.preferredWidth: Math.max(addButton.implicitWidth, doneButton.implicitWidth)
             icon: "add"
             text: Tr.tr("Add widget")
             fill: Colours.palette.m3secondaryContainer
@@ -565,6 +570,20 @@ Item {
         }
 
         Pill {
+            icon: "layers"
+            text: Tr.tr("Depth widgets")
+            fill: Colours.palette.m3tertiaryContainer
+            onFill: Colours.palette.m3onTertiaryContainer
+            onActivated: {
+                root.screenState.widgetEdit = false;
+                Quickshell.execDetached([Paths.home + "/.local/bin/skwd-wall-v2", "--widgets"]);
+            }
+        }
+
+        Pill {
+            id: doneButton
+
+            Layout.preferredWidth: Math.max(addButton.implicitWidth, doneButton.implicitWidth)
             icon: "check"
             text: Tr.tr("Done")
             fill: Colours.palette.m3primary
