@@ -13,6 +13,7 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | Wallpapers, crop, and Skwd widgets | `services/Wallpapers.qml`, `modules/nexus/pages/wallandstyle/`, `scripts/skwd-apply-wallpaper.py`, `scripts/skwd-wall/` |
 | Wallpaper colors | `services/Colours.qml` |
 | Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml` |
+| Lock screen and suspend | `modules/lock/Lock.qml`, `modules/lock/LockSurface.qml`, `daemons/IdleMonitors.qml`, `shell.qml`, `bin/ouroborus` |
 | App tree and launcher commands | `modules/launcher/Wrapper.qml`, `modules/launcher/LauncherTrie.qml`, `modules/launcher/TrieStage.qml`, `modules/launcher/services/Actions.qml`, `services/LauncherPlacement.qml` |
 | Pinned app wheel | `modules/dock/Dock.qml`, `services/DockState.qml`, `scripts/app-wheel-bindings.lua`, `modules/nexus/pages/LayoutPage.qml` |
 | Desktop widgets | `utils/WidgetCatalog.qml`, `modules/background/DesktopWidgets.qml`, `modules/background/widgets/` |

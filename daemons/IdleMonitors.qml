@@ -45,6 +45,11 @@ Scope {
     }
 
     Connections {
+        function onResumed(): void {
+            // A sleep request can interrupt the idle timeout that normally restores display power.
+            root.handleIdleAction("dpms on");
+        }
+
         function onAboutToSleep(): void {
             if (GlobalConfig.general.idle.lockBeforeSleep)
                 root.lock.lock.locked = true;

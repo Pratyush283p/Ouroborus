@@ -1,6 +1,9 @@
 //@ pragma Env QS_CRASHREPORT_URL=https://github.com/caelestia-dots/shell/issues/new?template=crash.yml
 //@ pragma DefaultEnv QS_NO_RELOAD_POPUP=1
 //@ pragma DefaultEnv QS_DROP_EXPENSIVE_FONTS=1
+// Keep the threaded renderer, but avoid the DRM syncobj protocol that can deadlock Qt after NVIDIA resume.
+//@ pragma DefaultEnv QT_WAYLAND_DISABLED_INTERFACES=wp_linux_drm_syncobj_manager_v1
+//@ pragma DefaultEnv __NV_DISABLE_EXPLICIT_SYNC=1
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
 //@ pragma DefaultEnv QT_QUICK_FLICKABLE_WHEEL_DECELERATION=10000
 //@ pragma DefaultEnv MALLOC_ARENA_MAX=2

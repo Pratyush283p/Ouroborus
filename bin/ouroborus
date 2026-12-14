@@ -118,7 +118,30 @@ cmd_stop() {
     fi
     echo -e "${CYAN}[*] Stopping $SHELL_NAME...${RESET}"
     for pid in $pids; do
-        qs kill --pid "$pid" || return 1
+        if timeout 3s qs kill --pid "$pid"; then
+            continue
+        fi
+        if ! kill -0 "$pid" 2>/dev/null; then
+            continue
+        fi
+        # A frozen render thread can block Quickshell's shutdown IPC. Never
+        # force-stop the locker while Hyprland still reports a locked session.
+        if [[ "$(timeout 2s hyprctl locked 2>/dev/null)" != false ]]; then
+            echo -e "${RED}[✗] Cannot safely restart the unresponsive shell while the lock state is unknown or locked.${RESET}"
+            return 1
+        fi
+        echo -e "${YELLOW}[!] Shutdown IPC stalled. Terminating the unresponsive shell.${RESET}"
+        kill -TERM "$pid" 2>/dev/null
+        for ((attempt = 0; attempt < 10; attempt++)); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            if [[ "$(timeout 2s hyprctl locked 2>/dev/null)" != false ]]; then
+                return 1
+            fi
+            kill -KILL "$pid" 2>/dev/null || return 1
+        fi
     done
     local attempt
     for ((attempt = 0; attempt < 100; attempt++)); do
