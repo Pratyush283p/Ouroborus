@@ -93,6 +93,7 @@ PageBase {
                 anchors.fill: parent
                 style: "gargantua"
                 initialMode: root.initialMode
+                modeSwitcherRightMargin: 18 + (root.nState.isWindow ? 44 : 32)
                 shown: root.visible && gargantuaContainer.visible
             }
 
@@ -150,18 +151,19 @@ PageBase {
                 anchors.topMargin: Tokens.padding.large + 48
                 anchors.rightMargin: Tokens.padding.large
                 z: 40
+                visible: !root.sideDrawerOpen
                 radius: Tokens.rounding.full
                 color: Qt.rgba(0.06, 0.06, 0.10, 0.85)
                 border.width: 1
-                border.color: root.sideDrawerOpen ? Colours.palette.m3primary : Qt.rgba(1, 1, 1, 0.2)
+                border.color: Qt.rgba(1, 1, 1, 0.2)
                 implicitWidth: 38
                 implicitHeight: 38
 
                 MaterialIcon {
                     anchors.centerIn: parent
-                    text: root.sideDrawerOpen ? "close" : "tune"
+                    text: "tune"
                     fontStyle: Tokens.font.icon.small
-                    color: root.sideDrawerOpen ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                    color: Colours.palette.m3onSurface
                 }
 
                 StateLayer {
@@ -197,7 +199,7 @@ PageBase {
                 width: Math.min(420, parent.width * 0.65)
                 z: 50
                 radius: Tokens.rounding.large
-                color: Colours.tPalette.m3surfaceContainerLow
+                color: Qt.alpha(Colours.palette.m3surfaceContainerLow, 1)
                 border.width: 1
                 border.color: Colours.tPalette.m3outlineVariant
                 clip: true

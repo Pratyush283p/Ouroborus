@@ -57,7 +57,7 @@ Item {
     // On a side bar it no longer morphs into the bar with windows open (it just hangs below the top edge like the empty-
     // workspace state), so standing there persistently would be a permanent floating pill rather than something that
     // read as tucked away - a side bar only gets the brief track-change pill there instead (see trackActive)
-    readonly property bool forceVisible: (emptyWorkspace ? NotchIsland.desktopExpanded : NotchIsland.expandedMode) || NotchIsland.visibleWithWindows || NotchIsland.companionActive
+    readonly property bool forceVisible: (emptyWorkspace ? NotchIsland.desktopExpanded : NotchIsland.expandedMode) || NotchIsland.visibleWithWindows
     readonly property bool wanted: forceVisible ? true : (emptyWorkspace ? Config.notch.showOnEmptyWorkspace : (!(root.barRef?.vertical ?? false) && Config.notch.showWithWindows && !root.barActiveWindowShown))
     // Whether the standing notch has music to show
     readonly property bool musicShown: Config.notch.showMusic && root.hasRecent
@@ -427,8 +427,6 @@ Item {
                     return "notif";
                 if (NotchIsland.lockShown)
                     return "keylock";
-                if (NotchIsland.companionActive)
-                    return "voice";
                 if (root.emptyWorkspace)
                     return NotchIsland.desktopExpanded ? "expanded" : "";
                 return NotchIsland.expandedMode ? "expanded" : "";

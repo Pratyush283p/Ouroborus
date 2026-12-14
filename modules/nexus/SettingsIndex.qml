@@ -418,6 +418,15 @@ QtObject {
             path: [1],
             title: Tr.tr("Dashboard"),
             section: Tr.tr("General"),
+            label: Tr.tr("AI usage"),
+            subtext: Tr.tr("Show remaining quotas and refill times in a Dashboard tab"),
+            keywords: "quota tokens codex antigravity claude"
+        },
+        {
+            page: "panels",
+            path: [1],
+            title: Tr.tr("Dashboard"),
+            section: Tr.tr("General"),
             label: Tr.tr("Show on hover"),
             subtext: Tr.tr("Reveal when the cursor reaches the screen edge")
         },

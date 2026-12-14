@@ -8,6 +8,7 @@ import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.components.filedialog
+import qs.services
 
 Item {
     id: root
@@ -19,34 +20,39 @@ Item {
     readonly property var dashboardTabs: {
         const allTabs = [
             {
+                key: "dashboard",
                 component: dashComponent,
                 iconName: "dashboard",
                 text: Tr.tr("Dashboard"),
                 enabled: Config.dashboard.showDashboard
             },
             {
+                key: "media",
                 component: mediaComponent,
                 iconName: "queue_music",
                 text: Tr.tr("Media"),
                 enabled: Config.dashboard.showMedia
             },
             {
+                key: "performance",
                 component: performanceComponent,
                 iconName: "speed",
                 text: Tr.tr("Performance"),
                 enabled: Config.dashboard.showPerformance
             },
             {
+                key: "weather",
                 component: weatherComponent,
                 iconName: "cloud",
                 text: Tr.tr("Weather"),
                 enabled: Config.dashboard.showWeather
             },
             {
-                component: companionComponent,
-                iconName: "smart_toy",
-                text: Tr.tr("Companion"),
-                enabled: true
+                key: "usage",
+                component: usageComponent,
+                iconName: "water_drop",
+                text: Tr.tr("AI usage"),
+                enabled: AiUsage.enabled
             }
         ];
         return allTabs.filter(tab => tab.enabled);
@@ -203,9 +209,13 @@ Item {
             }
 
             Component {
-                id: companionComponent
+                id: usageComponent
 
-                Companion {}
+                AiUsageTab {
+                    selected: root.screenState.dashboard && root.dashboardTabs[view.currentIndex]?.key === "usage"
+                    screenWidth: root.screen.width
+                    screenHeight: root.screen.height
+                }
             }
 
             Behavior on contentX {

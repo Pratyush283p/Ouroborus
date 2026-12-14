@@ -202,46 +202,6 @@ PageBase {
         }
 
         SectionHeader {
-            text: Tr.tr("Voice & Speech Companion (Hitodama in Notch)")
-        }
-
-        StyledRect {
-            Layout.fillWidth: true
-            implicitHeight: voiceCol.implicitHeight + Tokens.padding.medium * 2
-            radius: Tokens.rounding.large
-            color: Colours.tPalette.m3surfaceContainer
-
-            ColumnLayout {
-                id: voiceCol
-                anchors.fill: parent
-                anchors.margins: Tokens.padding.medium
-                spacing: Tokens.spacing.small
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    StyledText {
-                        text: Tr.tr("Enable Speech-to-Text & Text-to-Speech")
-                        font: Tokens.font.body.medium
-                        color: Colours.palette.m3onSurface
-                    }
-                    Item { Layout.fillWidth: true }
-                    StyledSwitch {
-                        checked: root.speechEnabled
-                        onToggled: { root.speechEnabled = checked; SoundEffects.playToggle(); }
-                    }
-                }
-
-                StyledText {
-                    text: Tr.tr("Trigger companion anytime with Super + Alt + A to speak directly to Antigravity.")
-                    font: Tokens.font.body.small
-                    color: Colours.palette.m3outline
-                    wrapMode: Text.WordWrap
-                    Layout.fillWidth: true
-                }
-            }
-        }
-
-        SectionHeader {
             text: Tr.tr("System Instructions")
         }
 

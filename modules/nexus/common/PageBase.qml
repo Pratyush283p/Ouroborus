@@ -93,12 +93,15 @@ ColumnLayout {
         implicitWidth: visible ? header.implicitWidth : 0
         implicitHeight: visible ? (header.implicitHeight - Layout.bottomMargin) : 0
         Layout.preferredHeight: visible ? implicitHeight : 0
+        Layout.fillWidth: true
+        Layout.rightMargin: root.nState?.isWindow ? Tokens.padding.extraLarge : 0
         Layout.bottomMargin: visible ? -flickable.topMargin : 0
         onClicked: focus = true
 
         RowLayout {
             id: header
 
+            width: parent.width
             spacing: Tokens.spacing.largeIncreased
 
             Loader {

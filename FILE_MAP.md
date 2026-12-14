@@ -6,6 +6,7 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | --- | --- |
 | Shell startup and windows | `shell.qml`, `bin/ouroborus`, `modules/drawers/` |
 | Bar and status icons | `modules/bar/components/`, `modules/bar/popouts/` |
+| Dashboard AI usage | `modules/dashboard/AiUsageTab.qml`, `services/AiUsage.qml`, `scripts/ai-usage.py`, `modules/nexus/pages/panels/DashboardPanel.qml` |
 | Notifications and sidebar | `modules/notifpopout/Content.qml`, `modules/sidebar/Content.qml`, `services/SidebarTabs.qml` |
 | Settings navigation and search | `modules/nexus/Nexus.qml`, `modules/nexus/WindowFactory.qml`, `modules/nexus/PageRegistry.qml`, `modules/nexus/SettingsIndex.qml` |
 | Settings controls and dropdowns | `modules/nexus/common/`, `components/controls/` |

@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Caelestia.Config
 import Caelestia.Services
 import qs.services
@@ -16,8 +15,6 @@ import qs.services
 // are up (see showNotif).
 Singleton {
     id: root
-
-    readonly property bool companionActive: root.companionListening || root.companionSpeaking || root.companionThinking
 
     // Which activity the notch is showing, highest priority first; "" is nothing to show. The
     // notch's own standing content (clock, timer, media) is what it falls back to.
@@ -44,11 +41,6 @@ Singleton {
         const toplevels = ws.toplevels?.values ?? [];
         return toplevels.length === 0 || toplevels.every(t => t.lastIpcObject?.floating);
     }
-
-    // Hitodama AI companion voice state
-    property bool companionListening: false
-    property bool companionSpeaking: false
-    property bool companionThinking: false
 
     // Whether the authentication prompt is up. It is a panel of its own (it has to hold the
     // keyboard, which the drawers window cannot), so the notch steps aside for it rather than
@@ -105,30 +97,6 @@ Singleton {
 
     function toggleVisibleWithWindows(): void {
         root.visibleWithWindows = !root.visibleWithWindows;
-    }
-
-    function toggleVoice() {
-        if (root.companionListening || root.companionThinking || root.companionSpeaking) {
-            root.stopVoice();
-        } else {
-            root.startVoice();
-        }
-    }
-
-    function startVoice() {
-        root.companionSpeaking = false;
-        root.companionThinking = false;
-        root.companionListening = true;
-        notchSttProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-companion.py"), "listen"];
-        notchSttProc.running = true;
-    }
-
-    function stopVoice() {
-        root.companionListening = false;
-        root.companionThinking = false;
-        root.companionSpeaking = false;
-        notchSttProc.running = false;
-        notchQueryProc.running = false;
     }
 
     // Brings the island down to say a lock key changed. Ignored until the first keyboard state has
@@ -286,62 +254,5 @@ Singleton {
 
         interval: GlobalConfig.notch.notifDuration
         onTriggered: root.notifShown = false
-    }
-
-    // Hitodama AI companion speech-to-text and query execution
-    Process {
-        id: notchSttProc
-
-        stdout: SplitParser {
-            onRead: line => {
-                try {
-                    const data = JSON.parse(line);
-                    if (data.text && data.text.trim().length > 0) {
-                        root.companionListening = false;
-                        root.companionThinking = true;
-                        notchQueryProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-companion.py"), "query", data.text.trim(), "--speak"];
-                        notchQueryProc.running = true;
-                    } else {
-                        root.companionListening = false;
-                    }
-                } catch (e) {
-                    root.companionListening = false;
-                }
-            }
-        }
-
-        onExited: (code, status) => {
-            if (root.companionListening)
-                root.companionListening = false;
-        }
-    }
-
-    Process {
-        id: notchQueryProc
-
-        stdout: SplitParser {
-            onRead: line => {
-                try {
-                    const data = JSON.parse(line);
-                    if (data.reply) {
-                        root.companionSpeaking = true;
-                        speakingTimer.restart();
-                    }
-                } catch (e) {}
-            }
-        }
-
-        onExited: (code, status) => {
-            root.companionThinking = false;
-        }
-    }
-
-    Timer {
-        id: speakingTimer
-        interval: 5000
-        repeat: false
-        onTriggered: {
-            root.companionSpeaking = false;
-        }
     }
 }

@@ -81,16 +81,6 @@ Scope {
     // qmllint disable unresolved-type
     CustomShortcut {
         // qmllint enable unresolved-type
-        name: "hitodama"
-        description: "Toggle Hitodama AI companion voice in Notch"
-        onPressed: {
-            NotchIsland.toggleVoice();
-        }
-    }
-
-    // qmllint disable unresolved-type
-    CustomShortcut {
-        // qmllint enable unresolved-type
         name: "notchExpanded"
         description: "Toggle Dynamic Notch Expanded Mode"
         onPressed: {
@@ -522,17 +512,14 @@ Scope {
     IpcHandler {
         function open(tabName: string): void {
             const screenState = ShellState.forActive();
-            if (tabName === "companion") {
-                screenState.dashboardTab = 4;
-            } else if (tabName === "weather") {
-                screenState.dashboardTab = 3;
-            } else if (tabName === "performance") {
-                screenState.dashboardTab = 2;
-            } else if (tabName === "media") {
-                screenState.dashboardTab = 1;
-            } else {
-                screenState.dashboardTab = 0;
-            }
+            const tabs = [
+                GlobalConfig.dashboard.showDashboard ? "dashboard" : "",
+                GlobalConfig.dashboard.showMedia ? "media" : "",
+                GlobalConfig.dashboard.showPerformance ? "performance" : "",
+                GlobalConfig.dashboard.showWeather ? "weather" : "",
+                AiUsage.enabled ? "usage" : ""
+            ].filter(Boolean);
+            screenState.dashboardTab = Math.max(0, tabs.indexOf(tabName));
             screenState.dashboard = true;
         }
 
@@ -567,22 +554,6 @@ Scope {
         }
 
         target: "toaster"
-    }
-
-    IpcHandler {
-        function toggle(): void {
-            NotchIsland.toggleVoice();
-        }
-
-        function listen(): void {
-            NotchIsland.startVoice();
-        }
-
-        function stop(): void {
-            NotchIsland.stopVoice();
-        }
-
-        target: "hitodama"
     }
 
     IpcHandler {

@@ -174,7 +174,6 @@ Item {
         visible: opacity > 0
         sourceComponent: {
             if (root.shownActivity === "notif") return notifPill;
-            if (root.shownActivity === "voice") return voicePill;
             if (root.shownActivity === "expanded") return expandedPill;
             return lockPill;
         }
@@ -506,56 +505,6 @@ Item {
                 trackArtist: root.trackArtist
                 isPlaying: root.local ? Music.playing : (Players.recentPlayer?.isPlaying ?? false)
             }
-
-            // Inline AI Companion Capsule (Smooth horizontal elongation, stays centered)
-            Item {
-                id: aiInlineCapsule
-
-                visible: NotchIsland.companionActive || opacity > 0.001
-                opacity: NotchIsland.companionActive ? 1.0 : 0.0
-                implicitWidth: NotchIsland.companionActive ? (aiRow.implicitWidth + Tokens.spacing.small) : 0
-                implicitHeight: root.coverSize
-                clip: true
-                Layout.alignment: Qt.AlignVCenter
-
-                Behavior on implicitWidth {
-                    Anim {
-                        type: Anim.DefaultEffects
-                        duration: Tokens.anim.durations.normal
-                    }
-                }
-
-                Behavior on opacity {
-                    Anim {
-                        duration: Tokens.anim.durations.normal
-                    }
-                }
-
-                RowLayout {
-                    id: aiRow
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Tokens.spacing.small
-
-                    Rectangle {
-                        width: 1
-                        height: 18
-                        color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    HitodamaPill {
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    StyledText {
-                        text: NotchIsland.companionSpeaking ? Tr.tr("Speaking…") : NotchIsland.companionThinking ? Tr.tr("Thinking…") : Tr.tr("Listening…")
-                        color: Colours.palette.m3primary
-                        font: root.tight ? Tokens.font.label.medium : Tokens.font.label.large
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-                }
-            }
         }
     }
 
@@ -563,26 +512,6 @@ Item {
         id: lockPill
 
         LockPill {}
-    }
-
-    Component {
-        id: voicePill
-
-        RowLayout {
-            spacing: Tokens.spacing.medium
-            Layout.alignment: Qt.AlignVCenter
-
-            HitodamaPill {
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            StyledText {
-                text: NotchIsland.companionSpeaking ? Tr.tr("Antigravity speaking...") : NotchIsland.companionThinking ? Tr.tr("Thinking...") : Tr.tr("Listening...")
-                color: Colours.palette.m3primary
-                font: Tokens.font.label.large
-                Layout.alignment: Qt.AlignVCenter
-            }
-        }
     }
 
     Component {
@@ -688,55 +617,6 @@ Item {
 
                 expanded: true
                 Layout.alignment: Qt.AlignVCenter
-            }
-
-            // 5. AI Companion Spirit Capsule in Expanded Mode
-            Item {
-                id: aiCapsuleExpanded
-
-                visible: NotchIsland.companionActive || opacity > 0.001
-                opacity: NotchIsland.companionActive ? 1.0 : 0.0
-                implicitWidth: NotchIsland.companionActive ? (aiRowExp.implicitWidth + Tokens.spacing.small) : 0
-                implicitHeight: root.coverSize
-                clip: true
-                Layout.alignment: Qt.AlignVCenter
-
-                Behavior on implicitWidth {
-                    Anim {
-                        type: Anim.DefaultEffects
-                        duration: Tokens.anim.durations.normal
-                    }
-                }
-                Behavior on opacity {
-                    Anim {
-                        duration: Tokens.anim.durations.normal
-                    }
-                }
-
-                RowLayout {
-                    id: aiRowExp
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Tokens.spacing.small
-
-                    Rectangle {
-                        width: 1
-                        height: 18
-                        color: Qt.alpha(Colours.palette.m3outlineVariant, 0.5)
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    HitodamaPill {
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    StyledText {
-                        text: NotchIsland.companionSpeaking ? Tr.tr("Speaking…") : NotchIsland.companionThinking ? Tr.tr("Thinking…") : Tr.tr("Listening…")
-                        color: Colours.palette.m3primary
-                        font: Tokens.font.label.large
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-                }
             }
 
             // Divider before Clock

@@ -21,6 +21,7 @@ Rectangle {
 
     property string style: "gargantua"          // radar | gargantua
     property string initialMode: "wifi"         // wifi | bt
+    property real modeSwitcherRightMargin: 18
     property bool shown: true
     property bool preview: false            // Edit panel: no scanning, no input
     property bool still: false              // Edit panel's style cards: stops once its opening has played
@@ -159,7 +160,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.topMargin: 18
-        anchors.rightMargin: 18
+        anchors.rightMargin: page.modeSwitcherRightMargin
         z: 35
         store: store
         accentColor: page.modeAccent
