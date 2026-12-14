@@ -77,20 +77,14 @@ Item {
     signal closed
 
     function add(id: string, type: string): void {
-        GlobalConfig.background.desktopWidgets.entries.insert({
-            id: id,
-            type: type,
-            enabled: true
-        });
+        DesktopWidgetLayouts.add(id, type);
         root.closed();
     }
 
     // The same write the settings page makes, so the card re-reads its style and the layout closes
     // up around its new footprint
     function applyStyle(type: string): void {
-        const entry = GlobalConfig.background.desktopWidgets.entries.at(root.entryIndex);
-        if (entry)
-            entry.type = type;
+        DesktopWidgetLayouts.update(root.entryIndex, { type });
         root.closed();
     }
 

@@ -65,7 +65,7 @@ PageBase {
         }
 
         SectionHeader {
-            text: Tr.tr("Widget list")
+            text: Tr.tr("Widgets for this wallpaper")
         }
 
         StyledText {
@@ -73,7 +73,7 @@ PageBase {
             Layout.leftMargin: Tokens.padding.largeIncreased
             Layout.rightMargin: Tokens.padding.largeIncreased
             Layout.bottomMargin: Tokens.spacing.small
-            visible: root.widgetsConfig.entries.values.length === 0
+            visible: DesktopWidgetLayouts.entries.length === 0
             wrapMode: Text.Wrap
             text: Tr.tr("Nothing on the desktop yet. Add a widget below to show one.")
             color: Colours.palette.m3outline
@@ -93,18 +93,21 @@ PageBase {
 
             z: 1
             first: true
-            values: root.widgetsConfig.entries.values
-            onItemMoved: (from, to) => GlobalConfig.background.desktopWidgets.entries.move(from, to)
-            onItemRemoved: index => GlobalConfig.background.desktopWidgets.entries.remove(index)
-            onItemToggled: (index, checked) => GlobalConfig.background.desktopWidgets.entries.at(index).enabled = checked
+            values: DesktopWidgetLayouts.entries
+            enabled: DesktopWidgetLayouts.ready
+            dragContext: DesktopWidgetLayouts.wallpaper
+            onItemMoved: (from, to) => DesktopWidgetLayouts.move(from, to)
+            onItemRemoved: index => DesktopWidgetLayouts.remove(index)
+            onItemToggled: (index, checked) => DesktopWidgetLayouts.update(index, { enabled: checked })
         }
 
         NavRow {
-            first: root.widgetsConfig.entries.values.length === 0
+            first: DesktopWidgetLayouts.entries.length === 0
             last: true
             icon: "add"
             text: Tr.tr("Add widget")
-            subtext: Tr.tr("Pick a widget, then its style")
+            subtext: Tr.tr("Pick a widget for the current wallpaper")
+            disabled: !DesktopWidgetLayouts.ready
             onClicked: root.nState.openSubPage(19)
         }
 

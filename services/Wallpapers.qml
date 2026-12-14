@@ -20,6 +20,9 @@ Searcher {
     readonly property string current: showPreview ? previewPath : actualCurrent
     property string previewPath
     property string actualCurrent
+    readonly property bool currentResolved: skwdCurrentResolved && legacyCurrentResolved
+    property bool skwdCurrentResolved: false
+    property bool legacyCurrentResolved: false
     property bool previewColourLock
     property bool pendingPreviewClear
 
@@ -298,8 +301,13 @@ Searcher {
                     original = Object.keys(crops).find(key => crops[key]?.croppedPath === path) || path;
                 } catch (e) {}
                 root.actualCurrent = original;
-            } catch (e) {}
+            } catch (e) {
+                return;
+            } finally {
+                root.skwdCurrentResolved = true;
+            }
         }
+        onLoadFailed: root.skwdCurrentResolved = true
     }
 
     function preview(path: string): void {
@@ -477,10 +485,12 @@ Searcher {
         onLoaded: {
             if (!root.actualCurrent)
                 root.actualCurrent = text().trim() || root.fallback;
+            root.legacyCurrentResolved = true;
         }
         onLoadFailed: {
             if (!root.actualCurrent)
                 root.actualCurrent = root.fallback;
+            root.legacyCurrentResolved = true;
         }
     }
 

@@ -20,7 +20,7 @@ Singleton {
     id: root
 
     readonly property var widgetConfig: GlobalConfig.background.desktopWidgets
-    readonly property var entries: root.widgetConfig.entries.values
+    readonly property var entries: DesktopWidgetLayouts.entries
 
     // --- System readings ---
     // The cadence the system card samples at, slowed down with everything else on battery

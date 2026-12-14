@@ -17,6 +17,7 @@ ListView {
     // Whether a row has a delete button. Off for a list of things that are all always there, which are only shown or hidden
     property bool removable: true
     property bool showSwitch: true
+    property string dragContext
     // Sizes a row can be set to, as { value, label } in the order a press on the row's size button steps through. Empty
     // gives no size button
     property var sizeOptions: []
@@ -114,6 +115,7 @@ ListView {
         property bool held
         property point pressPos
         property int pressIndex
+        property string pressContext
         property real lastMoveY
 
         property real topRadius: root?.first && DelegateModel.itemsIndex === 0 ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
@@ -180,6 +182,7 @@ ListView {
                 returnAnim.stop();
                 item.pressPos = Qt.point(e.x, e.y);
                 item.pressIndex = item.DelegateModel.itemsIndex;
+                item.pressContext = root.dragContext;
                 item.lastMoveY = item.y;
                 item.held = true;
 
@@ -229,7 +232,7 @@ ListView {
                 item.held = false;
 
                 const idx = item.DelegateModel.itemsIndex;
-                if (idx !== item.pressIndex)
+                if (item.pressContext === root.dragContext && idx !== item.pressIndex)
                     root.itemMoved(item.pressIndex, idx);
             }
         }

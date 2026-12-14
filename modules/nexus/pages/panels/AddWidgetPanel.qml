@@ -44,12 +44,10 @@ PageBase {
     readonly property real tileWidth: (root.cappedWidth - root.tileSpacing * (root.tileColumns - 1)) / root.tileColumns
 
     function add(id: string, type: string): void {
-        GlobalConfig.background.desktopWidgets.entries.insert({
-            id: id,
-            type: type,
-            enabled: true
-        });
-        root.nState.closeSubPage();
+        if (DesktopWidgetLayouts.ready) {
+            DesktopWidgetLayouts.add(id, type);
+            root.nState.closeSubPage();
+        }
     }
 
     title: root.kind ? root.kind.name : Tr.tr("Add widget")

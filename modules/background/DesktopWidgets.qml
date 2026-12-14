@@ -11,8 +11,8 @@ import qs.services
 import qs.utils
 import qs.modules.background.widgets
 
-// Glass widget cards laid out on a snapping grid that covers the desktop. Which cards show and the cell each one
-// sits in come from background.desktopWidgets; cards that haven't been placed by hand flow in from a corner.
+// Glass widget cards on a desktop-wide grid. Cards and their positions follow the active wallpaper;
+// cards without a saved position flow in from the configured corner.
 Item {
     id: root
 
@@ -47,17 +47,13 @@ Item {
     // does both jobs: adding one of every style there is, or swapping the style of one already out
     property int stylingIndex: -1
 
+    readonly property string wallpaperKey: DesktopWidgetLayouts.wallpaper
     readonly property var widgetConfig: GlobalConfig.background.desktopWidgets
     readonly property int gridCols: Math.floor(width / WidgetGrid.unit)
     readonly property int gridRows: Math.floor(height / WidgetGrid.unit)
-    // Every node's enabled/col/row is read here so the layout is worked out again whenever one changes
     readonly property var placements: {
-        const entries = widgetConfig.entries.values;
-        for (const e of entries)
-            void [e.enabled, e.col, e.row, e.right, e.type];
-        // The variant decides how many squares the card takes. The heights go in alongside the entries rather than
-        // into copies of them: entries.values hands out the config nodes themselves, and copying those into plain
-        // objects loses every property the layout needs
+        const entries = DesktopWidgetLayouts.entries;
+        // The variant decides how many squares the card takes.
         const heights = entries.map(e => WidgetCatalog.heightFor(e.id, e.type));
         const widths = entries.map(e => WidgetCatalog.widthFor(e.id, e.type));
         return WidgetGrid.place(entries, gridCols, gridRows, widgetConfig.columns, widgetConfig.position, heights, widths);
@@ -145,17 +141,20 @@ Item {
             moved.row = row;
         }
 
-        const entries = widgetConfig.entries;
-        cells.forEach(cell => {
-            const entry = entries.at(cell.index);
-            if (!cell.enabled || !entry)
-                return;
+        DesktopWidgetLayouts.save(DesktopWidgetLayouts.entries.map((entry, i) => {
+            const cell = cells[i];
+            if (!cell?.enabled)
+                return entry;
 
             const anchor = WidgetGrid.anchor(cell.col, cell.w, gridCols);
-            entry.col = anchor.col;
-            entry.row = cell.row;
-            entry.right = anchor.right;
-        });
+            return Object.assign({}, entry, { col: anchor.col, row: cell.row, right: anchor.right });
+        }));
+    }
+
+    onWallpaperKeyChanged: {
+        root.heldIndex = -1;
+        root.addingWidget = false;
+        root.stylingIndex = -1;
     }
 
     // The surface only gets the keyboard while rearranging, so the focus has to be taken then
@@ -495,7 +494,7 @@ Item {
                 }
 
                 onReleased: root.endDrag()
-                onCanceled: root.endDrag()
+                onCanceled: root.heldIndex = -1
             }
 
             // NOTE(fork): what can be done to a card from the desktop itself, rather than going back
@@ -515,7 +514,7 @@ Item {
                     icon: "close"
                     fill: Colours.palette.m3error
                     onFill: Colours.palette.m3onError
-                    onActivated: root.widgetConfig.entries.remove(handle.modelData.index)
+                    onActivated: DesktopWidgetLayouts.remove(handle.modelData.index)
                 }
 
                 // Only where there is another style to change to
@@ -545,7 +544,7 @@ Item {
         // one thing coming up rather than a jump plus two buttons arriving separately
         opacity: reveal.progress
         visible: reveal.progress > 0
-        enabled: root.editMode
+        enabled: root.editMode && DesktopWidgetLayouts.ready
         transform: Translate {
             y: -editBar.dropIn * (1 - reveal.progress)
         }
