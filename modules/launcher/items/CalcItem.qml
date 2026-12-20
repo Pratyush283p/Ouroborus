@@ -6,6 +6,7 @@ import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.services
+import qs.modules.launcher.services
 
 Item {
     id: root
@@ -14,14 +15,13 @@ Item {
     readonly property string math: list.search.text.slice(`${GlobalConfig.launcher.actionPrefix}calc `.length)
 
     function onClicked(): void {
-        if (Qalculator.rawResult)
-            Quickshell.execDetached(["wl-copy", Qalculator.rawResult]);
+        if (Calculator.rawResult)
+            Quickshell.execDetached(["wl-copy", Calculator.rawResult]);
         root.list.screenState.launcher = false;
     }
 
     onMathChanged: {
-        if (math.length > 0)
-            Qalculator.evalAsync(math);
+        Calculator.evaluate(math);
     }
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
@@ -59,7 +59,7 @@ Item {
                 return Colours.palette.m3onSurface;
             }
 
-            text: root.math.length > 0 ? (Qalculator.result ? Tr.trMarked(Qalculator.result) : Tr.tr("Calculating...")) : Tr.tr("Type an expression to calculate")
+            text: root.math.length > 0 ? (Calculator.rawResult || Calculator.error || Tr.tr("Calculating...")) : Tr.tr("Type an expression to calculate")
             elide: Text.ElideLeft
 
             Layout.fillWidth: true
@@ -80,7 +80,7 @@ Item {
                 id: stateLayer
 
                 onClicked: {
-                    Quickshell.execDetached([...GlobalConfig.general.apps.terminal, "sh", "-c", 'exec qalc -i "$1"', "sh", root.math]);
+                    Calculator.openGui();
                     root.list.screenState.launcher = false;
                 }
 

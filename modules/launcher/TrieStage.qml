@@ -34,6 +34,7 @@ Item {
     property real shown: 0
     property bool launching
     property string evaluatedQuery
+    property string openedCommand
     readonly property bool mirrored: LauncherPlacement.fromRight
     readonly property real freeW: Math.max(1, Math.min(width - 40, 1200))
     readonly property real freeL: 8
@@ -62,7 +63,7 @@ Item {
 
     function asCommand(entry: var, index: int): var {
         return {
-            id: "command-" + index + "-" + entry.name,
+            id: entry.usageId ?? ("command-" + index + "-" + entry.name),
             name: entry.name,
             icon: entry.icon ?? "system-run",
             comment: entry.desc ?? "",
@@ -70,7 +71,11 @@ Item {
             actions: [],
             terminal: false,
             commandIcon: true,
-            run: () => entry.onClicked(commandContext)
+            run: () => {
+                if (entry.usageId && entry.command[0] === "autocomplete")
+                    root.openedCommand = entry.command[1];
+                entry.onClicked(commandContext);
+            }
         };
     }
 
@@ -79,12 +84,15 @@ Item {
             const actions = Actions.query(prefix);
             return actions.filter((action, index) => actions.findIndex(other => other.name === action.name) === index).map(asCommand);
         }
-        const result = (name, desc, run) => [{ id: "result-" + command, name, comment: desc, icon: "functions", actions: [], terminal: false, commandIcon: true, run }];
+        const result = (name, desc, run) => [{ id: "result-" + command, name, comment: desc, icon: "functions", keywords: [], command: [command === "calc" ? "calculator" : command], actions: [], terminal: false, commandIcon: true, run }];
         switch (command) {
         case "calc":
-            return result(Qalculator.result || Tr.tr("Calculator"), Tr.tr("Copy result"), () => {
-                if (Qalculator.rawResult) {
-                    Quickshell.execDetached(["wl-copy", Qalculator.rawResult]);
+            return result(Calculator.rawResult || Calculator.error || (argument ? Tr.tr("Calculating…") : Tr.tr("Calculator")), argument || Tr.tr("Enter an expression or open Qalculate"), () => {
+                if (Calculator.rawResult) {
+                    Quickshell.execDetached(["wl-copy", Calculator.rawResult]);
+                    screenState.launcher = false;
+                } else if (!argument) {
+                    Calculator.openGui();
                     screenState.launcher = false;
                 }
             });
@@ -134,9 +142,8 @@ Item {
         if (evaluatedQuery === query)
             return;
         evaluatedQuery = query;
-        if (expandedCommand && command === "calc" && argument)
-            Qalculator.evalAsync(argument);
-        else if (expandedCommand && command === "ai" && GlobalConfig.launcher.enableAiSearch)
+        Calculator.evaluate(expandedCommand && command === "calc" ? argument : "");
+        if (expandedCommand && command === "ai" && GlobalConfig.launcher.enableAiSearch)
             Ai.setQuery(argument);
     }
 
@@ -175,13 +182,18 @@ Item {
         if (!app || launching)
             return;
         if (app.run) {
+            if (expandedCommand && openedCommand !== command) {
+                Actions.recordAutocomplete(command);
+                openedCommand = command;
+            }
             app.run();
             return;
         }
         launching = true;
-        if (action)
+        if (action) {
+            Apps.recordUse(app.entry);
             action.execute();
-        else
+        } else
             Apps.launch(app.entry);
         screenState.launcher = false;
     }
@@ -195,6 +207,7 @@ Item {
 
     onQueryChanged: {
         if (query === prefix + "wallpaper ") {
+            Actions.recordAutocomplete("wallpaper");
             screenState.launcher = false;
             Quickshell.execDetached([Paths.home + "/.local/bin/skwd-wall-v2"]);
         }
@@ -218,6 +231,11 @@ Item {
     }
 
     Connections {
+        function onLauncherChanged(): void {
+            if (!root.screenState.launcher)
+                Calculator.evaluate("");
+        }
+
         function onLauncherSearchRequestChanged(): void {
             root.acceptRequest();
         }

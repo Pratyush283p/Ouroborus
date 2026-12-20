@@ -49,7 +49,10 @@ TrieStage {
     // ── The tree ─────────────────────────────────────────────────────────────
 
     // Built for each opening (the scene is), so the weights are today's.
-    readonly property var trie: AppTrie.build(root.entries, a => 1)
+    readonly property var trie: {
+        const scores = root.commands ? Actions.ranking() : Apps.ranking();
+        return AppTrie.build(root.entries, app => scores[app.id] ?? 1);
+    }
 
     readonly property var walked: AppTrie.walk(trie, settledQuery)
 
@@ -154,10 +157,6 @@ TrieStage {
     function defaultSel(nodes) {
         if (dead)
             return grafts.length > 0 ? grafts[0].key : "";
-        if (!commands && query.length === 0) {
-            const firstApp = nodes.find(node => node.kind === "leaf");
-            return firstApp?.key ?? nodes[0]?.key ?? "";
-        }
         const best = tree.best;
         if (nodes.some(n => n.key === "L" + best))
             return "L" + best;
@@ -466,7 +465,7 @@ TrieStage {
             x: meta.x
             y: meta.y + meta.height + 8
             visible: root.typed.length === 0
-            text: root.word("launcherSearch")
+            text: root.expandedCommand && root.command === "calc" ? (root.argument || root.word("launcherSearch")) : root.word("launcherSearch")
             font.family: root.bodyFont
             font.pixelSize: 18
             color: Qt.alpha(root.light, 0.45)

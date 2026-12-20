@@ -243,12 +243,12 @@ function view(trie, start, budget) {
     // Open the heaviest buds while their branches fit.
     const buds = top.filter(d => d.kind === "bud");
     while (buds.length > 0) {
-        buds.sort((a, b) => b.w - a.w);
+        buds.sort((a, b) => Number(b.ids.includes(best)) - Number(a.ids.includes(best)) || b.w - a.w);
         let opened = false;
         for (let i = 0; i < buds.length; i++) {
             const b = buds[i];
             const kids = below(b.node, b.path);
-            if (rows - 1 + kids.length > budget)
+            if (rows - 1 + kids.length > budget && !b.ids.includes(best))
                 continue;
             b.kind = "inner";
             b.children = kids;

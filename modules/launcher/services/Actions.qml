@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Caelestia.Config
 import Caelestia.I18n
 import Caelestia.Services
@@ -11,12 +12,66 @@ import qs.modules.launcher
 Searcher {
     id: root
 
+    property var usage: ({})
+
+    function recordUse(id: string): void {
+        const previous = root.usage[id];
+        root.usage = Object.assign({}, root.usage, {
+            [id]: { count: (previous?.count ?? 0) + 1, time: Date.now() }
+        });
+        usageStorage.setText(JSON.stringify(root.usage));
+    }
+
+    function recordAutocomplete(name: string): void {
+        const action = variants.instances.find(item => item.command[0] === "autocomplete" && item.command[1] === name);
+        if (action)
+            recordUse(action.usageId);
+    }
+
+    function ranking(): var {
+        const scores = Object.create(null);
+        const now = Date.now();
+        for (const action of variants.instances) {
+            const record = root.usage[action.usageId];
+            const count = record?.count ?? 0;
+            const age = Math.max(0, now - (record?.time ?? 0));
+            scores[action.usageId] = 1 + Math.log2(1 + count) + 8 * Math.exp(-age / (3 * 86400000));
+        }
+        return scores;
+    }
+
     function transformSearch(search: string): string {
         return search.slice(GlobalConfig.launcher.actionPrefix.length);
     }
 
     list: variants.instances
     useFuzzy: GlobalConfig.launcher.useFuzzy.actions
+
+    FileView {
+        id: usageStorage
+
+        path: Paths.state + "/launcher-command-usage.json"
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const data = JSON.parse(text());
+                if (data && typeof data === "object" && !Array.isArray(data)) {
+                    const valid = {};
+                    for (const key of Object.keys(data)) {
+                        const value = data[key];
+                        if (key.startsWith("action:") && value && Number.isFinite(value.count) && value.count >= 0 && Number.isFinite(value.time))
+                            valid[key] = value;
+                    }
+                    root.usage = valid;
+                }
+            } catch (err) {
+                root.usage = {};
+            }
+        }
+    }
 
     Variants {
         id: variants
@@ -37,9 +92,10 @@ Searcher {
     component Action: QtObject {
         required property var modelData
         readonly property string name: modelData.name ? Tr.trMarked(modelData.name) : Tr.trCtx("Unnamed", "launcher action with no name")
-        readonly property string desc: modelData.description ? Tr.trMarked(modelData.description) : Tr.trCtx("No description", "launcher action with no description")
+        readonly property string desc: command[0] === "autocomplete" && command[1] === "calc" ? Tr.tr("Open the Qalculate! calculator") : modelData.description ? Tr.trMarked(modelData.description) : Tr.trCtx("No description", "launcher action with no description")
         readonly property string icon: modelData.icon ?? "help_outline"
         readonly property list<string> command: modelData.command ?? []
+        readonly property string usageId: "action:" + JSON.stringify(Array.from(command))
         readonly property bool enabled: modelData.enabled ?? true
         readonly property bool dangerous: modelData.dangerous ?? false
 
@@ -47,8 +103,12 @@ Searcher {
             if (command.length === 0)
                 return;
 
+            root.recordUse(usageId);
             if (command[0] === "autocomplete" && command.length > 1) {
-                if (command[1] === "wallpaper") {
+                if (command[1] === "calc") {
+                    list.screenState.launcher = false;
+                    Calculator.openGui();
+                } else if (command[1] === "wallpaper") {
                     list.screenState.launcher = false;
                     Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
                 } else {

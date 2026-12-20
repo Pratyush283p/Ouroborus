@@ -8,6 +8,7 @@ import Caelestia.Config
 import qs.components
 import qs.components.containers
 import qs.services
+import qs.modules.launcher.services
 
 Variants {
     id: root
@@ -52,6 +53,8 @@ Variants {
             const ids = [name, entry?.id, entry?.startupClass].filter(Boolean).map(value => value.toLowerCase().replace(/\.desktop$/, ""));
             const window = Hypr.toplevels.values.find(t => ids.includes((t.lastIpcObject?.class ?? "").toLowerCase()));
             root.targetScreen = null;
+            if (entry)
+                Apps.recordUse(entry);
             if (window?.address)
                 Hypr.focusWindow(window.address);
             else if (entry)

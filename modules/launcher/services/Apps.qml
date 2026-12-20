@@ -1,6 +1,7 @@
 pragma Singleton
 
 import Quickshell
+import Quickshell.Io
 import Caelestia.Config
 import Caelestia.Models
 import qs.utils
@@ -8,8 +9,33 @@ import qs.utils
 Searcher {
     id: root
 
-    function launch(entry: DesktopEntry): void {
+    property var recentUses: []
+
+    // Preserve the existing launch counts and add a bounded, time-decaying recency boost.
+    function recordUse(entry: DesktopEntry): void {
         appDb.incrementFrequency(entry.id);
+        root.recentUses = [{ id: entry.id, time: Date.now() }]
+            .concat(root.recentUses.filter(item => item.id !== entry.id)).slice(0, 64);
+        recentStorage.setText(JSON.stringify(root.recentUses));
+    }
+
+    function ranking(): var {
+        const now = Date.now();
+        const scores = Object.create(null);
+        const recent = Object.create(null);
+        for (const item of root.recentUses)
+            recent[item.id] = item.time;
+        for (const app of appDb.apps) {
+            const age = Math.max(0, now - (recent[app.id] ?? 0));
+            const recency = 8 * Math.exp(-age / (3 * 86400000));
+            const favourite = Strings.testRegexList(GlobalConfig.launcher.favouriteApps, app.id) ? 10 : 0;
+            scores[app.id] = 1 + Math.log2(1 + app.frequency) + recency + favourite;
+        }
+        return scores;
+    }
+
+    function launch(entry: DesktopEntry): void {
+        recordUse(entry);
 
         if (entry.runInTerminal)
             Quickshell.execDetached({
@@ -64,6 +90,25 @@ Searcher {
 
     list: appDb.apps
     useFuzzy: GlobalConfig.launcher.useFuzzy.apps
+
+    FileView {
+        id: recentStorage
+
+        path: Paths.state + "/launcher-recent.json"
+        blockLoading: true
+        blockWrites: true
+        atomicWrites: true
+        printErrors: false
+        onLoaded: {
+            try {
+                const saved = JSON.parse(text());
+                if (Array.isArray(saved))
+                    root.recentUses = saved.filter(item => item && typeof item.id === "string" && Number.isFinite(item.time)).slice(0, 64);
+            } catch (err) {
+                root.recentUses = [];
+            }
+        }
+    }
 
     AppDb {
         id: appDb

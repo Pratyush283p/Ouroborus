@@ -36,7 +36,7 @@ echo -e "${RESET}${BOLD}  $SHELL_NAME Installer${RESET} — Crafted by ${GREEN}@
 # 1. Dependency checks
 echo -e "${BOLD}[1/5] Checking System Dependencies...${RESET}"
 
-REQUIRED_PKGS=("quickshell" "hyprland" "python" "git" "foot")
+REQUIRED_PKGS=("quickshell" "hyprland" "python" "git" "foot" "qalculate-qt")
 MISSING_PKGS=()
 
 for pkg in "${REQUIRED_PKGS[@]}"; do
