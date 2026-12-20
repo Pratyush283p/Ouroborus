@@ -1,0 +1,99 @@
+diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
+--- a/src/app/update/strand.rs
++++ b/src/app/update/strand.rs
+@@ -83,18 +83,46 @@
+         return;
+     };
+     let size = strand.output.map(|side| (side * strand.scale).round() as u32);
++    let assigned = strand.name.as_deref().and_then(|name| status(app, name)).or_else(|| {
++        if strand.name.is_some() {
++            return None;
++        }
++        app.daemon.output_statuses.iter().filter(|output| output.connected && !output.path.is_empty())
++            .min_by_key(|output| output.name.starts_with("HEADLESS-"))
++    });
++    let target = assigned.map(|output| output.name.as_str()).or(strand.name.as_deref());
++    let assignment = assigned.filter(|output| output.connected
++        && output.kind != crate::contracts::media::MediaKind::WallpaperEngine
++        && std::path::Path::new(&output.path).is_file());
+     let named = |wanted: &str| desk.outputs.iter().find(|output| output.name == wanted);
+-    let output = strand.name.as_deref().and_then(named).or_else(|| named(ALL_OUTPUTS))
+-        .or_else(|| if desk.outputs.len() == 1 { desk.outputs.first() } else { None });
++    let output = target.and_then(named).or_else(|| {
++        if assignment.is_some_and(|output| paper_control::is_video_path(&output.path)) {
++            return None;
++        }
++        named(ALL_OUTPUTS).or_else(|| {
++            if target.is_none() && desk.outputs.len() == 1 { desk.outputs.first() } else { None }
++        })
++    });
+     let selected = output.filter(|output| output.name != ALL_OUTPUTS)
+-        .map(|output| output.name.clone()).or_else(|| strand.name.clone());
+-    let wallpaper = output.map(|output| output.path.clone()).or_else(|| {
+-        selected.as_deref().and_then(|name| status(app, name))
+-            .filter(|output| output.connected && !output.path.is_empty())
+-            .map(|output| output.path.clone())
+-    });
+-    let fill = output
+-        .map_or_else(|| app.config.str_path(display::FILL_MODE), |output| output.fill.clone());
++        .map(|output| output.name.clone()).or_else(|| target.map(str::to_owned));
++    let wallpaper = output.map(|output| output.path.clone())
++        .or_else(|| assignment.map(|output| output.path.clone()))
++        .or_else(|| {
++            // A standalone editor can receive the scene before the output-status snapshot.
++            // Older daemons leave videos out of that scene, so recover their last applied path.
++            if desk.outputs.is_empty() && app.daemon.output_statuses.is_empty() {
++                let cache = std::path::PathBuf::from(app.config.cache_dir()).join("last-wallpaper.json");
++                let record: Value = serde_json::from_slice(&std::fs::read(cache).ok()?).ok()?;
++                let path = record.get("path")?.as_str()?;
++                if paper_control::is_video_path(path) && std::path::Path::new(path).is_file() {
++                    return Some(path.to_owned());
++                }
++            }
++            None
++        });
++    let fill = output.map(|output| output.fill.clone())
++        .or_else(|| assignment.map(|output| output.fill.clone()))
++        .unwrap_or_else(|| app.config.str_path(display::FILL_MODE));
+     let request = Request {
+         wallpaper: wallpaper.as_ref().map(std::path::PathBuf::from),
+         fill: desktop::fill_mode(&fill),
+diff --git a/src/infrastructure/desktop.rs b/src/infrastructure/desktop.rs
+--- a/src/infrastructure/desktop.rs
++++ b/src/infrastructure/desktop.rs
+@@ -1,4 +1,5 @@
+ use std::path::{Path, PathBuf};
++use std::process::{Command, Stdio};
+ use std::time::Duration;
+
+ use paper_control::{Background, DrawingManifest};
+@@ -47,11 +48,25 @@
+     if request.fill == FillMode::Span || request.size.contains(&0) {
+         return None;
+     }
+-    let picture = match image::open(path) {
+-        Ok(picture) => picture.into_rgba8(),
+-        Err(error) => {
+-            log::warn!("widgets: backdrop {} unreadable: {error}", path.display());
++    let picture = if path.to_str().is_some_and(paper_control::is_video_path) {
++        // Decode a single capped frame on the editor's existing worker thread.
++        let frame = Command::new("ffmpeg")
++            .args(["-nostdin", "-v", "error", "-threads", "1", "-i"])
++            .arg(path)
++            .args(["-filter_threads", "1", "-vf", "scale=min(1280\\,iw):-2",
++                "-frames:v", "1", "-threads", "1", "-f", "image2pipe", "-vcodec", "png", "pipe:1"])
++            .stderr(Stdio::null()).output().ok()?;
++        if !frame.status.success() {
+             return None;
++        }
++        image::load_from_memory_with_format(&frame.stdout, image::ImageFormat::Png).ok()?.into_rgba8()
++    } else {
++        match image::open(path) {
++            Ok(picture) => picture.into_rgba8(),
++            Err(error) => {
++                log::warn!("widgets: backdrop {} unreadable: {error}", path.display());
++                return None;
++            }
+         }
+     };
+     let (width, height) = picture.dimensions();

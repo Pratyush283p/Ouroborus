@@ -1,0 +1,52 @@
+diff --git a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
+--- a/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
++++ b/crates/skwd-wall-core/src/infrastructure/wallpaper/application/drawing.rs
+@@ -108,11 +108,12 @@
+         Some(id) => format!("{}{id}", wall_proto::drawing::WE_KEY_PREFIX),
+         None => state.library_key(Path::new(request.path)).unwrap_or_default(),
+     };
+-    if direct_key.is_empty() || !skwd_config::drawing_enabled(config.root(), &direct_key) {
++    if direct_key.is_empty() || !choose_drawing_key(config.root(), &direct_key) {
+         return Ok(false);
+     }
+     let identity = media_identity(state, request);
+-    if identity.key.is_empty() || !skwd_config::drawing_enabled(config.root(), &identity.key) {
++    if identity.key.is_empty() || (!random_family(config.root())
++        && !skwd_config::drawing_enabled(config.root(), &identity.key)) {
+         return Ok(false);
+     }
+     let signature = match crate::infrastructure::drawing::media_signature(
+@@ -206,9 +207,32 @@
+     MediaIdentity { key, live: source.clone(), source }
+ }
+
++// Random transitions use a new OS-generated draw for each application.
++fn random_family(config: &serde_json::Value) -> bool {
++    config.pointer("/transition/family").and_then(serde_json::Value::as_str) == Some("random")
++}
++
++fn choose_drawing_key(config: &serde_json::Value, key: &str) -> bool {
++    if random_family(config) {
++        if config.pointer("/transition/enabled").and_then(serde_json::Value::as_bool) == Some(false) {
++            return false;
++        }
++        // Reject the one excess value so each of the five outcomes is equally likely.
++        loop {
++            let Ok(value) = getrandom::u32() else { return false };
++            if value != u32::MAX {
++                let selected = value % 5 == 0;
++                log::debug!("drawing: random selection={selected} for {key}");
++                return selected;
++            }
++        }
++    }
++    skwd_config::drawing_enabled(config, key)
++}
++
+ fn enabled(state: &WallState, config: &serde_json::Value, source: &Path) -> bool {
+     let key = state.library_key(source).unwrap_or_default();
+-    skwd_config::drawing_enabled(config, &key)
++    choose_drawing_key(config, &key)
+ }
+
+ fn play(state: &WallState, request: &DrawRequest<'_>) -> Result<bool> {

@@ -20,7 +20,9 @@ git clone --depth 1 https://github.com/liixini/skwd-paper.git "$BUILD_ROOT/skwd-
 
 git -C "$BUILD_ROOT/skwd-wall" apply --3way "$PATCH_DIR/skwd-custom.patch"
 git -C "$BUILD_ROOT/skwd-wall" apply "$PATCH_DIR/skwd-picker-presentations.patch"
+git -C "$BUILD_ROOT/skwd-wall" apply "$PATCH_DIR/skwd-live-widget-layout.patch"
 git -C "$BUILD_ROOT/skwd-deck" apply "$PATCH_DIR/skwd-deck-widget-handoff.patch"
+git -C "$BUILD_ROOT/skwd-deck" apply "$PATCH_DIR/skwd-random-drawing.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-clock.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-widget-reveal.patch"
 git -C "$BUILD_ROOT/skwd-paper" apply "$PATCH_DIR/skwd-paper-overlay.patch"

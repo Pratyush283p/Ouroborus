@@ -7,12 +7,15 @@ import math
 import os
 import re
 import select
+import configparser
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+import urllib.request
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
 
@@ -22,13 +25,20 @@ PROVIDERS = {
     "Antigravity": ("agy", "antigravity"),
     "Claude Code": ("claude",),
     "OpenCode": ("opencode",),
-    "DeepSeek": ("deepseek", "deepseek-cli"),
+    "DeepSeek": ("deepseek", "deepseek-cli", "deepseek-harness"),
     "Gemini CLI": ("gemini",),
     "GitHub Copilot": ("copilot",),
     "Cursor": ("cursor", "cursor-agent"),
-    "Aider": ("aider",),
     "Qwen Code": ("qwen",),
-    "Goose": ("goose",),
+    "ChatGPT": ("chatgpt",),
+    "Mistral Vibe": ("vibe",),
+    "Kiro": ("kiro", "kiro-cli"),
+    "Kimi Code": ("kimi", "kimi-code"),
+    "Windsurf": ("windsurf",),
+    "Droid": ("droid",),
+    "Amazon Q": ("amazon-q",),
+    "Augment": ("auggie",),
+    "Trae": ("trae",),
 }
 
 CLAUDE_CACHE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "caelestia" / "claude-quota.json"
@@ -143,6 +153,13 @@ def antigravity_usage(exe):
     return groups
 
 
+def save_claude_snapshot(payload):
+    CLAUDE_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=CLAUDE_CACHE.parent, delete=False) as cache:
+        json.dump(payload, cache)
+    os.replace(cache.name, CLAUDE_CACHE)
+
+
 def claude_statusline():
     limits = json.load(sys.stdin).get("rate_limits") or {}
     meters = []
@@ -153,48 +170,198 @@ def claude_statusline():
             meters.append(meter(label, 100 - used, window.get("resets_at")))
     if not meters:
         return
-    CLAUDE_CACHE.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", dir=CLAUDE_CACHE.parent, delete=False) as cache:
-        json.dump({"observed": time.time(), "meters": meters}, cache)
-    os.replace(cache.name, CLAUDE_CACHE)
+    save_claude_snapshot({"observed": time.time(), "meters": meters})
     print(" · ".join(f"{m['label']} {m['remaining']:.0f}% left" for m in meters))
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def account_metadata(url, token, headers=None, *, data=None):
+    request = urllib.request.Request(
+        url, data=data, headers={"Authorization": f"Bearer {token}",
+                                "Accept": "application/json", "User-Agent": "ouroborus-usage/1",
+                                **(headers or {})},
+    )
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=10) as response:
+        return json.load(response)
+
+
+def opencode_key(*providers):
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    try:
+        credentials = json.loads((data / "opencode/auth.json").read_text())
+    except (OSError, ValueError):
+        return None
+    for provider in providers:
+        entry = credentials.get(provider, {})
+        if entry.get("type") == "api" and entry.get("key"):
+            return entry["key"]
+    return None
+
+
+def opencode_usage(_):
+    token = os.environ.get("OPENCODE_API_KEY") or opencode_key("opencode-go", "opencode")
+    if not token:
+        return []
+    try:
+        payload = account_metadata("https://opencode.ai/inference/go/v1/usage", token)
+    except urllib.error.HTTPError as error:
+        if error.code == 403:
+            return []
+        raise
+    meters = []
+    for key, label in (("weekly", "Weekly"), ("rolling", "5-hour"), ("monthly", "Monthly")):
+        window = payload.get("usage", {}).get(key, {})
+        if number(window.get("percent")):
+            meters.append(meter(label, 100 - window["percent"], window.get("resetsAt")))
+    return [{"name": "Go", "meters": meters}] if meters else []
+
+
+def deepseek_usage(_):
+    token = os.environ.get("DEEPSEEK_API_KEY") or opencode_key("deepseek")
+    if not token:
+        return []
+    payload = account_metadata("https://api.deepseek.com/user/balance", token)
+    # DeepSeek reports a monetary balance without a fixed allowance or reset window.
+    totals = {f"{balance['currency']} balance": balance["total_balance"]
+              for balance in payload.get("balance_infos", [])
+              if balance.get("currency") and balance.get("total_balance") is not None}
+    return [{"name": "API balance", "meters": [], "totals": totals}] if totals else []
+
+
+def gemini_usage(_):
+    config = Path(os.environ.get("GEMINI_CLI_HOME") or Path.home()) / ".gemini"
+    try:
+        oauth = json.loads((config / "oauth_creds.json").read_text())
+    except FileNotFoundError:
+        return []
+    token = oauth.get("access_token")
+    if not token or (oauth.get("expiry_date") and oauth["expiry_date"] <= time.time() * 1000):
+        raise ValueError("Gemini login expired")
+    project = os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT_ID")
+    if not project:
+        try:
+            settings = json.loads((config / "settings.json").read_text())
+            project = settings.get("project") or settings.get("googleCloudProject")
+        except (OSError, ValueError):
+            pass
+    if not project:
+        raise ValueError("Gemini Cloud project unavailable")
+    payload = account_metadata(
+        "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", token,
+        {"Content-Type": "application/json"}, data=json.dumps({"project": project}).encode(),
+    )
+    groups = []
+    for bucket in payload.get("buckets", []):
+        if number(bucket.get("remainingFraction")):
+            groups.append({"name": bucket.get("modelId", ""), "meters": [
+                meter("Quota", 100 * bucket["remainingFraction"], bucket.get("resetTime"))]})
+    return groups
+
+
+def copilot_usage(_):
+    token = os.environ.get("COPILOT_GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        payload = account_metadata("https://api.github.com/copilot_internal/user", token,
+                                   {"X-GitHub-Api-Version": "2025-05-01"})
+    elif shutil.which("gh"):
+        result = subprocess.run(["gh", "api", "--hostname", "github.com", "--method", "GET",
+                                 "/copilot_internal/user"], capture_output=True, text=True, timeout=10, check=True)
+        payload = json.loads(result.stdout)
+    else:
+        raise ValueError("Copilot account metadata unavailable")
+    meters = []
+    for key, window in payload.get("quota_snapshots", {}).items():
+        if window.get("unlimited") or not number(window.get("percent_remaining")):
+            continue
+        label = key.replace("_", " ").title()
+        reset = payload.get("quota_reset_date_utc") or payload.get("quota_reset_date")
+        meters.append(meter(label, window["percent_remaining"], reset))
+    return [{"name": "", "meters": meters}] if meters else []
 
 
 def claude_usage(_):
     try:
-        payload = json.loads(CLAUDE_CACHE.read_text())
-    except FileNotFoundError:
-        return []
-    return [{"name": "", **payload}] if payload.get("meters") else []
+        cached = json.loads(CLAUDE_CACHE.read_text())
+    except (OSError, ValueError):
+        cached = {}
+    if cached.get("meters") and time.time() - cached.get("observed", 0) < 300:
+        return [{"name": "", **cached}]
+
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    # Reuse the existing Claude Code login. The usage endpoint reads account
+    # metadata and does not invoke a model or refresh credentials.
+    token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+    if not token:
+        try:
+            oauth = json.loads((config / ".credentials.json").read_text()).get("claudeAiOauth", {})
+            if oauth.get("expiresAt", 0) > time.time() * 1000:
+                token = oauth.get("accessToken")
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+
+    if token:
+        try:
+            payload = account_metadata("https://api.anthropic.com/api/oauth/usage", token,
+                                       {"anthropic-beta": "oauth-2025-04-20"})
+            meters = []
+            for key, window in payload.items():
+                if isinstance(window, dict) and number(window.get("utilization")):
+                    label = {"five_hour": "5-hour", "seven_day": "Weekly"}.get(key, key.replace("_", " ").title())
+                    meters.append(meter(label, 100 - window["utilization"], window.get("resets_at")))
+            if meters:
+                snapshot = {"observed": time.time(), "meters": meters}
+                save_claude_snapshot(snapshot)
+                return [{"name": "", **snapshot}]
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+
+    # Documented status-line snapshots remain usable when account metadata is unavailable.
+    return [{"name": "", **cached}] if cached.get("meters") else []
 
 
-def opencode_usage(exe):
-    options = {"capture_output": True, "text": True, "timeout": 10, "env": {**os.environ, "NO_COLOR": "1"}}
-    result = subprocess.run([exe, "stats", "--days", "7", "--cost"], **options)
-    if result.returncode:
-        result = subprocess.run([exe, "stats", "--days", "7"], check=True, **options)
-    # Older and newer CLI releases report local activity in a text table.
-    labels = {"Sessions": "Sessions", "Messages": "Messages", "Input": "Input tokens",
-              "Output": "Output tokens", "Cache Read": "Cache read", "Cache Write": "Cache write",
-              "Total Cost": "Estimated cost"}
-    totals = {}
-    for line in result.stdout.splitlines():
-        row = re.fullmatch(r"│\s*(Sessions|Messages|Input|Output|Cache Read|Cache Write|Total Cost)\s+(\$?[0-9.,]+(?:\s?[KMBT])?)\s*│", line)
-        if row:
-            key, value = row.groups()
-            totals.setdefault(labels[key], value)
-    return [{"name": "Local usage · last 7 days", "meters": [], "totals": totals}] if totals else []
+def installed_providers():
+    installed = {
+        provider: path
+        for provider, commands in PROVIDERS.items()
+        if (path := next((path for command in commands if (path := shutil.which(command))), None))
+    }
+    # Discover desktop-only clients without executing their launch commands.
+    aliases = {re.sub(r"[^a-z0-9]", "", alias.lower()): provider
+               for provider, commands in PROVIDERS.items() for alias in (provider, *commands)}
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    roots = [data, *map(Path, os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":")),
+             data / "flatpak/exports/share", Path("/var/lib/flatpak/exports/share")]
+    for root in roots:
+        for entry in (root / "applications").glob("*.desktop"):
+            parser = configparser.ConfigParser(interpolation=None, strict=False)
+            try:
+                parser.read(entry, encoding="utf-8")
+                desktop = parser["Desktop Entry"]
+                if desktop.get("Hidden", "").lower() == "true" or desktop.get("NoDisplay", "").lower() == "true":
+                    continue
+                name = desktop.get("Name", "").strip()
+                normalized = re.sub(r"[^a-z0-9]", "", name.lower())
+                provider = aliases.get(normalized)
+                if provider:
+                    installed.setdefault(provider, None)
+            except (OSError, ValueError, KeyError, configparser.Error):
+                continue
+    if "OpenCode" in installed and (os.environ.get("DEEPSEEK_API_KEY") or opencode_key("deepseek")):
+        installed.setdefault("DeepSeek", None)
+    return installed
 
 
-def collect(provider, commands):
-    exe = next((path for command in commands if (path := shutil.which(command))), None)
-    if exe is None:
-        return None
+def collect(provider, exe):
     collectors = {
         "Codex": codex_usage, "Antigravity": antigravity_usage,
-        "Claude Code": claude_usage, "OpenCode": opencode_usage,
+        "Claude Code": claude_usage, "OpenCode": opencode_usage, "DeepSeek": deepseek_usage,
+        "Gemini CLI": gemini_usage, "GitHub Copilot": copilot_usage,
     }
-    if provider == "Antigravity" and not shutil.which("agy"):
+    if provider in ("Codex", "Antigravity") and (not exe or (provider == "Antigravity" and not shutil.which("agy"))):
         return {"provider": provider, "groups": [], "status": "unsupported"}
     collector = collectors.get(provider)
     result = {"provider": provider, "groups": [], "status": "unsupported"}
@@ -210,13 +377,24 @@ def collect(provider, commands):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--claude-statusline", action="store_true", help="Record Claude Code's status-line rate limits from stdin")
+    parser.add_argument("--stream", action="store_true", help="Emit each provider as soon as its usage is available")
     args = parser.parse_args()
     if args.claude_statusline:
         claude_statusline()
-    else:
-        with ThreadPoolExecutor(max_workers=3) as executor:
-            results = executor.map(lambda item: collect(*item), PROVIDERS.items())
-            print(json.dumps([result for result in results if result is not None]))
+        return
+
+    installed = installed_providers()
+    if args.stream:
+        print(json.dumps({"providers": list(installed)}), flush=True)
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        jobs = {provider: executor.submit(collect, provider, exe) for provider, exe in installed.items()}
+        if args.stream:
+            for job in as_completed(jobs.values()):
+                print(json.dumps({"result": job.result()}), flush=True)
+            print(json.dumps({"done": True}), flush=True)
+        else:
+            print(json.dumps([result for job in jobs.values() if (result := job.result())["status"] != "no_limits"]))
 
 
 if __name__ == "__main__":

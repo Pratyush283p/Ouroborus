@@ -20,7 +20,7 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | Pinned app wheel | `modules/dock/Dock.qml`, `services/DockState.qml`, `scripts/app-wheel-bindings.lua`, `modules/nexus/pages/LayoutPage.qml` |
 | Desktop widgets | `services/DesktopWidgetLayouts.qml`, `utils/WidgetCatalog.qml`, `modules/background/DesktopWidgets.qml`, `modules/background/widgets/` |
 | Floating desktop lyrics | `modules/background/widgets/FloatingLyrics.qml`, `modules/background/widgets/LyricsCard.qml`, `modules/dashboard/media/LyricsClock.qml` |
-| Skwd Deck, Fan, Carousel, and depth-widget bridge | `scripts/skwd-wall/skwd-picker-presentations.patch`, `scripts/skwd-apply-wallpaper.py`, `scripts/app-wheel-bindings.lua` |
+| Skwd Deck, Fan, Carousel, and depth-widget bridge | `scripts/skwd-wall/skwd-picker-presentations.patch`, `scripts/skwd-wall/skwd-live-widget-layout.patch`, `scripts/skwd-wall/skwd-random-drawing.patch`, `scripts/skwd-apply-wallpaper.py`, `scripts/app-wheel-bindings.lua` |
 | Screenshots | `modules/areapicker/`, `daemons/Shortcuts.qml` |
 | CPU and thermal cards | `services/Sensors.qml`, `services/WidgetData.qml`, `modules/background/widgets/ThermalCard.qml`, `modules/dashboard/performance/` |
 | Installer and shell updates | `install.sh`, `scripts/shell_update_engine.py` |

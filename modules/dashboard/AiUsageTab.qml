@@ -73,7 +73,7 @@ Item {
 
             StyledText {
                 Layout.fillWidth: true
-                text: AiUsage.refreshing ? Tr.tr("Checking usage…")
+                text: AiUsage.refreshing ? (AiUsage.lastChecked.getTime() ? Tr.tr("Refreshing · last check %1").arg(Qt.formatTime(AiUsage.lastChecked, "h:mm AP")) : Tr.tr("Checking usage…"))
                     : AiUsage.failed ? Tr.tr("Refresh failed")
                     : AiUsage.lastChecked.getTime() ? Tr.tr("Checked %1").arg(Qt.formatTime(AiUsage.lastChecked, "h:mm AP"))
                     : Tr.tr("Quota remaining")
@@ -110,7 +110,7 @@ Item {
                     Layout.columnSpan: providerList.columns
                     padding: Tokens.padding.large
                     visible: AiUsage.providers.length === 0 && !AiUsage.refreshing
-                    text: AiUsage.failed ? Tr.tr("Unable to read AI usage.") : Tr.tr("No supported AI tools detected.")
+                    text: AiUsage.failed ? Tr.tr("Unable to read AI usage.") : Tr.tr("No subscription quota sources detected.")
                     wrapMode: Text.WordWrap
                 }
 
@@ -168,8 +168,9 @@ Item {
                                 visible: providerCard.modelData.status !== "ok"
                                 text: {
                                     switch (providerCard.modelData.status) {
-                                    case "setup": return Tr.tr("Claude Code can supply quota through a configured status line.");
+                                    case "setup": return Tr.tr("Sign in to Claude Code to view account quota.");
                                     case "unavailable": return Tr.tr("Usage unavailable. Check the app’s sign-in and try again.");
+                                    case "stale": return Tr.tr("Refresh unavailable · showing saved usage");
                                     case "no_limits": return Tr.tr("No quota windows were reported for this account.");
                                     default: return Tr.tr("This tool does not have a usage source wired into the dashboard.");
                                     }
