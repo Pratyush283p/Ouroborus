@@ -96,6 +96,18 @@ Searcher {
                 icon: "shuffle",
                 command: ["autocomplete", "random"]
             },
+            {
+                name: "Control Room",
+                description: "Open Cybercenter sci-fi telemetry wall",
+                icon: "radar",
+                command: ["cybercenter"]
+            },
+            {
+                name: "Clipboard",
+                description: "Open Stashd clipboard manager",
+                icon: "content_paste",
+                command: ["stashd-toggle"]
+            },
             ...GlobalConfig.launcher.actions.filter(a => (a.enabled ?? true) && (GlobalConfig.launcher.enableDangerousActions || !(a.dangerous ?? false)) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "gpu" || Config.launcher.enableSupergfxctl) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "ai" || GlobalConfig.launcher.enableAiSearch))
         ]
 
@@ -138,6 +150,21 @@ Searcher {
                 GlobalConfig.background.desktopWidgets.enabled = true;
                 list.screenState.launcher = false;
                 list.screenState.widgetEdit = true;
+            } else if (command[0] === "cybercenter") {
+                list.screenState.launcher = false;
+                Quickshell.execDetached([
+                    `${Paths.home}/.local/bin/kitty`,
+                    "--class", "ouroborus-cybercenter",
+                    "--title", "Ouroborus Control Room",
+                    "-o", "font_family=JetBrains Mono Nerd Font",
+                    "-o", "font_size=10.5",
+                    "-o", "window_padding_width=8",
+                    "-o", "confirm_os_window_close=0",
+                    "-e", `${Paths.home}/.local/bin/cybercenter`
+                ]);
+            } else if (command[0] === "stashd-toggle") {
+                list.screenState.launcher = false;
+                Quickshell.execDetached([`${Paths.home}/.local/bin/stashd`, "toggle"]);
             } else if (["ocr", "lens", "colourpicker"].includes(command[0])) {
                 list.screenState.launcher = false;
                 // Lens ends in a browser, so it is handed the one picked in Nexus → Apps (nothing,

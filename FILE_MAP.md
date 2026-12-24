@@ -13,7 +13,8 @@ For current work and verification, start with [HANDOFF.md](HANDOFF.md).
 | Settings controls and dropdowns | `modules/nexus/common/`, `components/controls/` |
 | Wi-Fi, Ethernet, and Bluetooth | `services/Nmcli.qml`, `modules/bar/components/StatusIcons.qml`, `modules/bar/components/HStatusIcons.qml`, `modules/bar/popouts/Wrapper.qml`, `modules/nexus/pages/NetworkPage.qml`, `modules/nexus/pages/network/` |
 | Wallpapers, crop, and Skwd widgets | `services/Wallpapers.qml`, `modules/nexus/pages/wallandstyle/`, `scripts/skwd-apply-wallpaper.py`, `scripts/skwd-wall/` |
-| Wallpaper colors | `services/Colours.qml` |
+| Wallpaper colors | `services/Colours.qml`, `scripts/sync-external-themes.py` |
+| Cybercenter & Stashd | `modules/launcher/services/Actions.qml`, `scripts/cybercenter-ouroborus-theme.patch`, `scripts/cybercenter-ai-usage.py`, `services/Colours.qml` |
 | Hyprland shortcuts, gestures, and workspaces | `services/Hypr.qml`, `services/Keybinds.qml`, `daemons/Shortcuts.qml` |
 | Lock screen and suspend | `modules/lock/Lock.qml`, `modules/lock/LockSurface.qml`, `daemons/IdleMonitors.qml`, `shell.qml`, `bin/ouroborus` |
 | Tiled and floating window mode | `modules/nexus/pages/LayoutPage.qml`, `services/WindowLayout.qml` |

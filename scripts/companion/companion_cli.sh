@@ -25,6 +25,9 @@ function show_help() {
     echo -e "  ${GREEN}restart${NC}       Restart companion daemon"
     echo -e "  ${GREEN}status${NC}        Check daemon status, PID, and live emotional state"
     echo -e "  ${GREEN}chat${NC} <msg>    Send a message or agentic command to Ava"
+    echo -e "  ${GREEN}listen${NC}        Record microphone via Whisper VAD and transcribe"
+    echo -e "  ${GREEN}converse${NC}      Listen, think, and speak Ava's live response"
+    echo -e "  ${GREEN}hud${NC}           Launch merged Holographic HUD (Earth + Face + Jarvis Orb)"
     echo -e "  ${GREEN}orb${NC}           Launch 3D Holographic Gyroscope Orb in browser/webview"
     echo -e "  ${GREEN}avatar${NC}        Launch 3D Anime Avatar in browser/webview"
     echo -e "  ${GREEN}view${NC}          Launch standalone Quickshell HUD window"
@@ -72,7 +75,8 @@ function stop_daemon() {
         echo -e "${YELLOW}[*] Stopping daemon (PID: $pid)...${NC}"
         kill "$pid" 2>/dev/null || true
         rm -f "$PID_FILE" "$SOCK_FILE"
-        echo -e "${GREEN}[✓] Daemon stopped cleanly.${NC}"
+        "$PYTHON_BIN" -c "import sys; sys.path.insert(0, '$SCRIPT_DIR'); from companion_daemon import CompanionDaemon; CompanionDaemon().unload_local_model()" 2>/dev/null || true
+        echo -e "${GREEN}[✓] Daemon stopped cleanly (VRAM freed).${NC}"
     else
         echo -e "${CYAN}[i] Daemon is not running.${NC}"
         rm -f "$PID_FILE" "$SOCK_FILE"
@@ -132,6 +136,18 @@ case "${1:-}" in
         shift
         "$PYTHON_BIN" "$SCRIPT_DIR/voice_engine.py" "$*"
         ;;
+    listen)
+        "$PYTHON_BIN" "$SCRIPT_DIR/companion_daemon.py" listen
+        ;;
+    converse)
+        "$PYTHON_BIN" "$SCRIPT_DIR/companion_daemon.py" converse
+        ;;
+    hud)
+        echo -e "${CYAN}[*] Launching Unified Holographic HUD on http://127.0.0.1:18420 ...${NC}"
+        nohup "$PYTHON_BIN" "$SCRIPT_DIR/hud_server.py" > /tmp/ouroborus_hud.log 2>&1 &
+        sleep 0.6
+        xdg-open "http://127.0.0.1:18420" >/dev/null 2>&1 &
+        ;;
     orb)
         echo -e "${CYAN}[*] Opening 3D Holographic Gyroscope Orb...${NC}"
         xdg-open "$SCRIPT_DIR/companion_orb.html" >/dev/null 2>&1 &
@@ -153,7 +169,7 @@ case "${1:-}" in
         ;;
     reset)
         echo -e "${YELLOW}[*] Resetting companion memory and emotions...${NC}"
-        rm -f "$HOME/.config/caelestia/companion_state.json"
+        rm -f "$HOME/.local/state/ouroborus/companion_state.json" "$HOME/.local/state/ouroborus/companion_memory.json"
         echo -e "${GREEN}[✓] State reset to pristine butler baseline.${NC}"
         ;;
     test)

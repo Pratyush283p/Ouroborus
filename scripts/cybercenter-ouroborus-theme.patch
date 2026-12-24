@@ -1,0 +1,209 @@
+diff --git a/src/palette.rs b/src/palette.rs
+index 01043be..6942410 100644
+--- a/src/palette.rs
++++ b/src/palette.rs
+@@ -11,6 +11,7 @@ pub enum ThemeId {
+     ArcticRadar,
+     CrimsonOps,
+     Ultraviolet,
++    Ouroborus,
+ }
+ 
+ impl ThemeId {
+@@ -29,6 +30,7 @@ impl ThemeId {
+             Self::ArcticRadar => Self::CrimsonOps,
+             Self::CrimsonOps => Self::Ultraviolet,
+             Self::Ultraviolet => Self::PhosphorMint,
++            Self::Ouroborus => Self::PhosphorMint,
+         }
+     }
+ 
+@@ -39,6 +41,7 @@ impl ThemeId {
+             Self::ArcticRadar => Self::AmberCrt,
+             Self::CrimsonOps => Self::ArcticRadar,
+             Self::Ultraviolet => Self::CrimsonOps,
++            Self::Ouroborus => Self::Ultraviolet,
+         }
+     }
+ 
+@@ -49,6 +52,7 @@ impl ThemeId {
+             Self::ArcticRadar => "Arctic Radar",
+             Self::CrimsonOps => "Crimson Ops",
+             Self::Ultraviolet => "Ultraviolet",
++            Self::Ouroborus => "Ouroborus M3",
+         }
+     }
+ 
+@@ -59,6 +63,7 @@ impl ThemeId {
+             Self::ArcticRadar => "arctic_radar",
+             Self::CrimsonOps => "crimson_ops",
+             Self::Ultraviolet => "ultraviolet",
++            Self::Ouroborus => "ouroborus",
+         }
+     }
+ 
+@@ -69,11 +74,15 @@ impl ThemeId {
+             Self::ArcticRadar => "ARCTIC",
+             Self::CrimsonOps => "CRIMSON",
+             Self::Ultraviolet => "UV",
++            Self::Ouroborus => "OURO",
+         }
+     }
+ 
+     pub fn from_key(key: &str) -> Option<Self> {
+         let norm = key.trim().to_ascii_lowercase().replace('-', "_");
++        if norm == "ouroborus" || norm == "ouro" {
++            return Some(Self::Ouroborus);
++        }
+         Self::ALL
+             .into_iter()
+             .find(|t| t.config_key() == norm || t.short().eq_ignore_ascii_case(&norm))
+@@ -86,8 +95,16 @@ impl ThemeId {
+             Self::ArcticRadar => ARCTIC_RADAR,
+             Self::CrimsonOps => CRIMSON_OPS,
+             Self::Ultraviolet => ULTRAVIOLET,
++            Self::Ouroborus => PHOSPHOR_MINT,
+         }
+     }
++
++    pub fn live_palette(self) -> Palette {
++        if self != Self::Ouroborus {
++            return self.palette();
++        }
++        load_ouroborus_palette().unwrap_or(PHOSPHOR_MINT)
++    }
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -339,6 +356,105 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color {
+     Color::Rgb(r, g, b)
+ }
+ 
++fn parse_hex_color(s: &str) -> Option<Color> {
++    let hex = s.trim().strip_prefix('#').unwrap_or(s.trim());
++    if hex.len() != 6 {
++        return None;
++    }
++    let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
++    let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
++    let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
++    Some(Color::Rgb(r, g, b))
++}
++
++fn blend_rgb(a: Color, b: Color, t_num: u16, t_den: u16) -> Color {
++    match (a, b) {
++        (Color::Rgb(r1, g1, b1), Color::Rgb(r2, g2, b2)) => {
++            let mix = |x: u8, y: u8| -> u8 {
++                let x = i32::from(x);
++                let y = i32::from(y);
++                (x + ((y - x) * i32::from(t_num)) / i32::from(t_den)).clamp(0, 255) as u8
++            };
++            Color::Rgb(mix(r1, r2), mix(g1, g2), mix(b1, b2))
++        }
++        _ => a,
++    }
++}
++
++fn load_ouroborus_palette() -> Option<Palette> {
++    use std::sync::Mutex;
++    use std::time::SystemTime;
++    static CACHE: Mutex<Option<(SystemTime, Palette)>> = Mutex::new(None);
++
++    let path = std::env::var_os("XDG_CONFIG_HOME")
++        .map(std::path::PathBuf::from)
++        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?
++        .join("cybercenter")
++        .join("ouroborus-palette.json");
++
++    let mtime = std::fs::metadata(&path).ok()?.modified().ok()?;
++    if let Ok(guard) = CACHE.lock()
++        && let Some((cached_mtime, pal)) = *guard
++        && cached_mtime == mtime
++    {
++        return Some(pal);
++    }
++
++    let raw = std::fs::read_to_string(&path).ok()?;
++    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
++    let get = |k: &str| v.get(k).and_then(|x| x.as_str()).and_then(parse_hex_color);
++
++    let base = get("base")?;
++    let panel = get("panel").unwrap_or_else(|| blend_rgb(base, Color::Rgb(255, 255, 255), 1, 20));
++    let bar = get("bar").unwrap_or_else(|| blend_rgb(base, Color::Rgb(255, 255, 255), 2, 20));
++    let night_bg = get("night_bg").unwrap_or_else(|| blend_rgb(base, Color::Rgb(0, 0, 0), 3, 10));
++    let grid = get("grid").unwrap_or_else(|| blend_rgb(panel, Color::Rgb(128, 128, 128), 2, 10));
++    let edge = get("edge").unwrap_or_else(|| blend_rgb(grid, Color::Rgb(180, 180, 180), 2, 10));
++    let muted = get("muted").unwrap_or(Color::Rgb(150, 160, 170));
++    let text = get("text").unwrap_or(Color::Rgb(230, 235, 240));
++    let primary = get("primary")?;
++    let secondary = get("secondary").unwrap_or(primary);
++    let warn = get("warn").unwrap_or(Color::Rgb(253, 193, 113));
++    let alert = get("alert").unwrap_or(Color::Rgb(247, 146, 130));
++    let reticle = get("reticle").unwrap_or(warn);
++    let kernel = get("kernel").unwrap_or(secondary);
++    let fill_a = get("fill_a").unwrap_or_else(|| blend_rgb(base, primary, 3, 10));
++    let fill_b = get("fill_b").unwrap_or_else(|| blend_rgb(base, primary, 5, 10));
++
++    let pal = Palette {
++        base,
++        panel,
++        bar,
++        night_bg,
++        grid,
++        edge,
++        muted,
++        text,
++        primary,
++        secondary,
++        warn,
++        alert,
++        reticle,
++        kernel,
++        fill_a,
++        fill_b,
++        heat: [
++            blend_rgb(panel, primary, 2, 10),
++            blend_rgb(panel, primary, 4, 10),
++            blend_rgb(panel, primary, 6, 10),
++            blend_rgb(panel, secondary, 8, 10),
++            primary,
++            blend_rgb(primary, text, 4, 10),
++            blend_rgb(primary, text, 8, 10),
++        ],
++    };
++
++    if let Ok(mut guard) = CACHE.lock() {
++        *guard = Some((mtime, pal));
++    }
++    Some(pal)
++}
++
+ const PHOSPHOR_MINT: Palette = Palette {
+     base: rgb(7, 15, 17),
+     panel: rgb(11, 23, 25),
+diff --git a/src/settings.rs b/src/settings.rs
+index 501a7ae..ff9af04 100644
+--- a/src/settings.rs
++++ b/src/settings.rs
+@@ -2058,7 +2058,7 @@ impl Settings {
+         );
+     }
+     pub(crate) fn preview_palette(&self) -> crate::palette::Palette {
+-        self.config.theme.palette()
++        self.config.theme.live_palette()
+     }
+     pub fn draw(&self, frame: &mut Frame<'_>) {
+         let demo_ai = crate::ai_usage::demo_ai_usage(42, 90);
+diff --git a/src/ui.rs b/src/ui.rs
+index 0e041de..3e1b504 100644
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -501,7 +501,7 @@ impl ViewState {
+             .unwrap_or(self.config.dashboards[self.dashboard].layout)
+     }
+     pub fn palette(&self) -> crate::palette::Palette {
+-        self.config.theme.palette()
++        self.config.theme.live_palette()
+     }
+     pub fn clock(&self) -> u64 {
+         if self.mode == Mode::Demo {

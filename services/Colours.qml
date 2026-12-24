@@ -90,6 +90,30 @@ Singleton {
             if (colours.hasOwnProperty(propName))
                 colours[propName] = `#${colour}`;
         }
+        if (!isPreview)
+            syncExternalAppThemes();
+    }
+
+    function syncExternalAppThemes(): void {
+        const p = root.current;
+        const payload = {
+            light: root.currentLight,
+            base: String(p.m3background),
+            panel: String(p.m3surfaceContainerLow),
+            bar: String(p.m3surfaceContainer),
+            night_bg: String(p.m3surfaceContainerLowest),
+            grid: String(p.m3outlineVariant),
+            edge: String(p.m3outline),
+            muted: String(p.m3onSurfaceVariant),
+            text: String(p.m3onSurface),
+            primary: String(p.m3primary),
+            secondary: String(p.m3secondary),
+            warn: String(p.m3tertiary),
+            alert: String(p.m3error),
+            reticle: String(p.m3tertiary),
+            kernel: String(p.m3secondary)
+        };
+        Quickshell.execDetached(["python3", `${Quickshell.shellDir}/scripts/sync-external-themes.py`, JSON.stringify(payload)]);
     }
 
     function reloadSkwdColors(): void {

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AVA // Unified Holographic HUD</title>
+  <link rel="stylesheet" href="arditbe/style.css">
+  <style>
+    .hud-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: none; z-index: 1; }
+    .hud-canvas.active { display: block; }
+    #jarvis-layer { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: none; }
+    #jarvis-layer.active { display: block; }
+    .ava-bar {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      z-index: 50; display: flex; gap: 8px; align-items: center;
+      background: rgba(6, 12, 18, 0.88); border: 1px solid rgba(90, 220, 255, 0.35);
+      border-radius: 999px; padding: 8px 14px; backdrop-filter: blur(12px);
+      font-family: 'JetBrains Mono', monospace; color: #dff8ff;
+    }
+    .ava-bar button, .ava-bar input {
+      background: rgba(20, 40, 56, 0.75); border: 1px solid rgba(90, 220, 255, 0.3);
+      color: #dff8ff; border-radius: 999px; padding: 6px 12px; font-size: 12px;
+    }
+    .ava-bar button { cursor: pointer; }
+    .ava-bar button.active { background: #22b8cf; color: #041017; font-weight: 700; }
+    .ava-bar input { width: 260px; outline: none; }
+    #ava-reply {
+      position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%);
+      z-index: 50; max-width: 680px; text-align: center;
+      background: rgba(4, 10, 16, 0.85); border: 1px solid rgba(90, 220, 255, 0.35);
+      border-radius: 14px; padding: 10px 18px; color: #e6fbff; font-size: 14px;
+      font-family: sans-serif; display: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="earth-canvas" class="hud-canvas active"></canvas>
+  <canvas id="face-canvas" class="hud-canvas"></canvas>
+  <div id="jarvis-layer"></div>
+
+  <div class="grid-floor" style="z-index:2"></div>
+  <div class="vignette" style="z-index:3"></div>
+  <div class="scanlines" style="z-index:4"></div>
+  <svg id="rings" viewBox="-100 -100 200 200" aria-hidden="true" style="z-index:5;pointer-events:none">
+    <circle r="66" class="r-faint"/>
+    <path class="r-cross" d="M -100 0 H -93 M 93 0 H 100 M 0 -100 V -93 M 0 93 V 100"/>
+    <g><circle r="76" class="r-dots"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="60s" repeatCount="indefinite"/></g>
+    <g><circle r="81" class="r-dash"/><animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="40s" repeatCount="indefinite"/></g>
+    <g><path class="r-arc" d="M 0 -94 A 94 94 0 0 1 81.4 -47"/><path class="r-arc" d="M 0 94 A 94 94 0 0 1 -81.4 47"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="18s" repeatCount="indefinite"/></g>
+  </svg>
+
+  <div id="ava-reply"></div>
+  <div class="ava-bar">
+    <button id="btn-earth" class="active">Holo Earth</button>
+    <button id="btn-face">Holo Face</button>
+    <button id="btn-jarvis">Jarvis Orb</button>
+    <input id="ava-input" placeholder="Talk to Ava..." />
+    <button id="btn-send">Send</button>
+    <button id="btn-mic">Mic</button>
+    <span id="ava-mood" style="font-size:11px;opacity:.85">neutral</span>
+  </div>
+
+  <script type="module">
+    const earthCanvas = document.getElementById('earth-canvas');
+    const faceCanvas = document.getElementById('face-canvas');
+    const jarvisLayer = document.getElementById('jarvis-layer');
+    const replyBox = document.getElementById('ava-reply');
+    const moodSpan = document.getElementById('ava-mood');
+    const input = document.getElementById('ava-input');
+
+    function showReply(text) {
+      replyBox.style.display = 'block';
+      replyBox.textContent = text;
+    }
+
+    window.addEventListener('error', (e) => showReply('JS Error: ' + (e.message || e.error)));
+    window.addEventListener('unhandledrejection', (e) => showReply('Module Error: ' + (e.reason?.message || e.reason)));
+
+    const state = {
+      wave: new Uint8Array(256).fill(128),
+      freq: new Uint8Array(128).fill(0),
+      level: 0,
+      speaking: false,
+      listening: false,
+      thinking: false,
+    };
+
+    let OrbCls = null, ParticleFaceCls = null, createOrbSceneFn = null;
+    let earth = null, face = null, jarvisApi = null;
+    let mode = 'earth';
+
+    async function setMode(next) {
+      mode = next;
+      document.querySelectorAll('.ava-bar button').forEach(b => b.classList.remove('active'));
+      earthCanvas.classList.remove('active');
+      faceCanvas.classList.remove('active');
+      jarvisLayer.classList.remove('active');
+
+      try {
+        if (next === 'jarvis') {
+          document.getElementById('btn-jarvis').classList.add('active');
+          jarvisLayer.classList.add('active');
+          if (!createOrbSceneFn) {
+            const m = await import('./sagar/orbScene.js');
+            createOrbSceneFn = m.createOrbScene;
+          }
+          if (!jarvisApi) jarvisApi = createOrbSceneFn(jarvisLayer);
+        } else if (next === 'face') {
+          document.getElementById('btn-face').classList.add('active');
+          faceCanvas.classList.add('active');
+          if (!ParticleFaceCls) {
+            const m = await import('./arditbe/face.js');
+            ParticleFaceCls = m.ParticleFace;
+          }
+          if (!face) {
+            face = new ParticleFaceCls(faceCanvas);
+            face.start();
+            face.tween('uForm', 1.5, 1400);
+            face.tween('uEyes', 1, 800);
+          }
+        } else {
+          document.getElementById('btn-earth').classList.add('active');
+          earthCanvas.classList.add('active');
+          if (!OrbCls) {
+            const m = await import('./arditbe/orb.js');
+            OrbCls = m.Orb;
+          }
+          if (!earth) earth = new OrbCls(earthCanvas);
+        }
+      } catch (err) {
+        showReply('Visual Error (' + next + '): ' + (err?.message || err));
+      }
+    }
+
+    document.getElementById('btn-earth').onclick = () => setMode('earth');
+    document.getElementById('btn-face').onclick = () => setMode('face');
+    document.getElementById('btn-jarvis').onclick = () => setMode('jarvis');
+
+    async function askAva(msg) {
+      if (!msg.trim()) return;
+      state.thinking = true;
+      state.speaking = false;
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ message: msg, speak: true })
+        });
+        const data = await res.json();
+        showReply(data.reply || data.error || 'No response');
+        moodSpan.textContent = data.mood || 'neutral';
+        state.thinking = false;
+        state.speaking = true;
+        setTimeout(() => { state.speaking = false; }, Math.max(1800, data.speech?.duration_ms || 3000));
+      } catch (err) {
+        state.thinking = false;
+        showReply('Chat Error: ' + err.message);
+      }
+    }
+
+    document.getElementById('btn-send').onclick = () => { askAva(input.value); input.value = ''; };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { askAva(input.value); input.value = ''; } });
+    document.getElementById('btn-mic').onclick = async () => {
+      if (state.listening) return;
+      state.listening = true;
+      showReply('Listening...');
+      try {
+        const res = await fetch('/api/converse', { method: 'POST' });
+        const data = await res.json();
+        state.listening = false;
+        if (data.reply) {
+          showReply(data.reply);
+          moodSpan.textContent = data.mood || 'neutral';
+          state.speaking = true;
+          setTimeout(() => { state.speaking = false; }, Math.max(1800, data.speech?.duration_ms || 3000));
+        } else {
+          showReply('No speech detected.');
+        }
+      } catch (err) {
+        state.listening = false;
+        showReply('Mic Error: ' + err.message);
+      }
+    };
+
+    let lastT = performance.now();
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      const t = now * 0.001;
+      const amp = state.speaking ? 0.55 : (state.listening ? 0.28 : 0.03);
+      state.level = amp * (0.65 + 0.35 * Math.sin(t * 7.3));
+      for (let i = 0; i < 256; i++) {
+        state.wave[i] = 128 + Math.round(amp * 70 * Math.sin(t * 11 + i * 0.14) * Math.cos(t * 3 + i * 0.05));
+      }
+      for (let i = 0; i < 128; i++) {
+        state.freq[i] = Math.min(255, Math.round(amp * 220 * Math.abs(Math.sin(t * 6 + i * 0.12))));
+      }
+      try {
+        if (mode === 'earth' && earth) earth.update(dt, state);
+      } catch (err) {
+        showReply('Render Error: ' + err.message);
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    setMode('earth');
+  </script>
+</body>
+</html>
