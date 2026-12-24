@@ -135,10 +135,6 @@ Searcher {
                 }
             } else if (command[0] === "widgets") {
                 // Hands the desktop over to its own rearrange mode rather than running anything
-                const screen = list.screenState.modelData;
-                const special = Hypr.specialNameFor(Hypr.monitorFor(screen), screen);
-                if (special)
-                    Hypr.toggleSpecial(Hypr.trimWsName(special));
                 GlobalConfig.background.desktopWidgets.enabled = true;
                 list.screenState.launcher = false;
                 list.screenState.widgetEdit = true;

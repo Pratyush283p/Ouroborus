@@ -222,6 +222,10 @@ Item {
             Actions.recordAutocomplete("wallpaper");
             screenState.launcher = false;
             Quickshell.execDetached([Paths.home + "/.local/bin/skwd-wall-v2"]);
+        } else if (query.trim().toLowerCase() === prefix + "random") {
+            Actions.recordAutocomplete("random");
+            Wallpapers.setRandom();
+            screenState.launcher = false;
         }
         settle.restart();
     }

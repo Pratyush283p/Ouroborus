@@ -19,6 +19,7 @@ StyledRect {
     property var processes: []
     property int selectedPid: -1
     property int selectedStartTime: -1
+    property var selectedTargets: []
     property string sortKey: "cpu"
     property bool descending: true
     property string statusText: Tr.tr("Select an app to end its task")
@@ -43,27 +44,58 @@ StyledRect {
         for (const window of Hypr.toplevels.values) {
             const info = window.lastIpcObject ?? {};
             const pid = Number(info.pid ?? -1);
-            if (pid > 1)
-                appNames[pid] = info.title || info.class || window.title || Tr.tr("App");
+            if (pid > 1) {
+                const name = info.class || info.initialClass || info.title || window.title || Tr.tr("App");
+                appNames[pid] = { name, key: String(name).toLowerCase() };
+            }
         }
         const byPid = Object.create(null);
         for (const process of processes)
             byPid[process.pid] = process;
-        const apps = [];
+        const groups = Object.create(null);
         for (const process of processes) {
             let pid = process.pid;
-            let appName = "";
+            let app = null;
+            let windowPid = -1;
             for (let depth = 0; pid > 1 && depth < 32; depth++) {
                 if (appNames[pid]) {
-                    appName = appNames[pid];
+                    app = appNames[pid];
+                    windowPid = pid;
                     break;
                 }
                 pid = byPid[pid]?.ppid ?? 0;
             }
-            if (appName)
-                apps.push(Object.assign({}, process, { name: appName }));
+            if (!app)
+                continue;
+            let group = groups[app.key];
+            if (!group) {
+                group = groups[app.key] = {
+                    name: app.name, cpu: 0, memory: 0, gpu: 0, hasGpu: false,
+                    disk_rate: 0, network: 0, targetsByPid: Object.create(null)
+                };
+            }
+            group.cpu += Number(process.cpu ?? 0);
+            group.memory += Number(process.memory ?? 0);
+            group.disk_rate += Number(process.disk_rate ?? 0);
+            group.network += Number(process.network ?? 0);
+            if (process.gpu != null) {
+                group.gpu += Number(process.gpu);
+                group.hasGpu = true;
+            }
+            const owner = byPid[windowPid];
+            if (owner)
+                group.targetsByPid[windowPid] = { pid: windowPid, start_time: owner.start_time };
         }
-        return apps;
+        return Object.values(groups).map(group => {
+            const targets = Object.values(group.targetsByPid);
+            const target = targets[0] ?? { pid: -1, start_time: -1 };
+            return {
+                name: group.name, pid: target.pid, start_time: target.start_time,
+                targets, cpu: group.cpu, memory: group.memory,
+                gpu: group.hasGpu ? group.gpu : null,
+                disk_rate: group.disk_rate, network: group.network
+            };
+        });
     }
     readonly property real processCpu: appProcesses.reduce((total, process) => total + Number(process.cpu ?? 0), 0)
 
@@ -86,7 +118,7 @@ StyledRect {
             return;
         statusText = Tr.tr("Stopping task…");
         stopOutput = "";
-        stopProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-process-monitor.py"), "--stop", String(selectedPid), String(selectedStartTime)];
+        stopProc.command = ["python3", Quickshell.shellPath("scripts/caelestia-process-monitor.py"), "--stop-many", JSON.stringify(selectedTargets)];
         stopProc.running = true;
     }
 
@@ -126,8 +158,10 @@ StyledRect {
             onRead: line => {
                 try {
                     root.processes = JSON.parse(line);
-                    if (!root.processes.some(p => p.pid === root.selectedPid && p.start_time === root.selectedStartTime))
+                    if (root.selectedPid > 1 && !root.processes.some(p => p.pid === root.selectedPid && p.start_time === root.selectedStartTime)) {
                         root.selectedPid = -1;
+                        root.selectedTargets = [];
+                    }
                 } catch (error) {
                     console.warn("Task manager received invalid process data", error);
                 }
@@ -168,6 +202,7 @@ StyledRect {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.rightMargin: 48
             spacing: Tokens.spacing.medium
 
             ColumnLayout {
@@ -205,12 +240,6 @@ StyledRect {
                 implicitHeight: 38
                 onClicked: root.refresh()
                 StyledText { anchors.centerIn: parent; text: Tr.tr("Refresh"); font: Tokens.font.body.small; color: Colours.palette.m3onSurface }
-            }
-            ButtonBase {
-                implicitWidth: 42
-                implicitHeight: 38
-                onClicked: root.closeRequested()
-                MaterialIcon { anchors.centerIn: parent; text: "close"; color: Colours.palette.m3onSurface; fontStyle: Tokens.font.icon.small }
             }
         }
 
@@ -300,6 +329,7 @@ StyledRect {
                             onTapped: {
                                 root.selectedPid = row.modelData.pid;
                                 root.selectedStartTime = row.modelData.start_time;
+                                root.selectedTargets = row.modelData.targets;
                             }
                         }
                         HoverHandler { id: hover }
@@ -315,6 +345,18 @@ StyledRect {
             color: Colours.palette.m3onSurfaceVariant
             wrapMode: Text.WordWrap
         }
+    }
+
+    ButtonBase {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: Tokens.padding.large
+        anchors.rightMargin: Tokens.padding.large
+        z: 1
+        implicitWidth: 42
+        implicitHeight: 38
+        onClicked: root.closeRequested()
+        MaterialIcon { anchors.centerIn: parent; text: "close"; color: Colours.palette.m3onSurface; fontStyle: Tokens.font.icon.small }
     }
 
     component SummaryCard: StyledRect {

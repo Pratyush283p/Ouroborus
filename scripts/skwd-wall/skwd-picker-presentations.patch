@@ -1184,3 +1184,21 @@ index 9e5e9dd..e489e9e 100644
          (Some("theme-audition"), _) => Some("open theme-audition\n".into()),
          (_, Some(id)) => {
              Some(format!("{} {id}\n", crate::infrastructure::runtime::PROFILE_COMMAND))
+diff --git a/src/app/update/strand.rs b/src/app/update/strand.rs
+index 0d5e7a4..0000000 100644
+--- a/src/app/update/strand.rs
++++ b/src/app/update/strand.rs
+@@ -266,7 +266,12 @@ pub(in crate::app) fn key(app: &mut App, key: &Key, modifiers: Modifiers) -> Tas
+     let Some(found) = chord(key, modifiers).and_then(|chord| command(chord, selected)) else {
+         return Task::none();
+     };
+-    if found == Command::Cancel && strand.entering() {
++    let opened_from_shell = crate::infrastructure::runtime::startup_panel().as_deref() == Some("widgets");
++    if found == Command::Cancel && opened_from_shell {
++        close(app);
++        super::warm::exit_picker(app);
++    }
++    if found == Command::Cancel && strand.entering() {
+         close(app);
+         return Task::none();
+     }

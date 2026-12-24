@@ -4,6 +4,7 @@ import "../../utils/widgetgrid.js" as WidgetGrid
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
@@ -67,6 +68,16 @@ Item {
             widgetId: p.id === "stocks" && p.type === "portfolio" ? "portfolio" : p.id,
             entryIndex: p.index
         }))
+
+    Process {
+        id: depthWidgetEditor
+
+        command: [Paths.home + "/.local/bin/skwd-wall-v2", "--widgets"]
+        onExited: {
+            if (root.screenState)
+                root.screenState.widgetEdit = true;
+        }
+    }
 
     function slotFor(index: int): var {
         return placements[index] ?? ({
@@ -571,7 +582,7 @@ Item {
             onFill: Colours.palette.m3onTertiaryContainer
             onActivated: {
                 root.screenState.widgetEdit = false;
-                Quickshell.execDetached([Paths.home + "/.local/bin/skwd-wall-v2", "--widgets"]);
+                depthWidgetEditor.running = true;
             }
         }
 

@@ -75,10 +75,11 @@ Item {
     function build(from) {
         const out = [];
         for (const [index, l] of (from ?? []).entries()) {
-            const at = l.startTimeMs ?? Lyrics.timeForIndex(index) * 1000;
+            const at = l.startTimeMs ?? l.at ?? Lyrics.timeForIndex(index) * 1000;
             if (isNaN(at))
                 continue;
-            const words = String(l.words ?? l.text ?? "").trim();
+            const text = typeof l.text === "string" ? l.text : Array.isArray(l.words) ? l.words.map((word, wordIndex) => `${word?.text ?? ""}${wordIndex < l.words.length - 1 && !word?.joinNext ? " " : ""}`).join("") : String(l.words ?? "");
+            const words = text.trim();
             out.push({ at: at, words: words === "♪" ? "" : words });
         }
         if (out.length > 0 && out[0].at > 0)
@@ -138,7 +139,23 @@ Item {
         sync();
     }
 
-    onSourceChanged: Qt.callLater(root.settle)
+    function refreshLines() {
+        if (source === drawnFrom) {
+            lines = build(source);
+            index = source === sample ? 1 : lineAt(lines, now());
+            sync();
+        } else {
+            settle();
+        }
+    }
+
+    onSourceChanged: Qt.callLater(root.refreshLines)
+
+    Connections {
+        target: Lyrics
+        function onLinesChanged(): void { Qt.callLater(root.refreshLines); }
+        function onHasLyricsChanged(): void { Qt.callLater(root.refreshLines); }
+    }
 
     onPlayingChanged: {
         if (playing) {

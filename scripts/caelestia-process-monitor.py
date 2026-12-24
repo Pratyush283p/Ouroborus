@@ -390,6 +390,30 @@ def main():
             code, message = 2, "Invalid process identifier."
         print(message, flush=True)
         raise SystemExit(code)
+    if len(sys.argv) == 3 and sys.argv[1] == "--stop-many":
+        try:
+            targets = json.loads(sys.argv[2])
+            if not isinstance(targets, list) or not targets:
+                raise ValueError
+            results = []
+            seen = set()
+            for target in targets:
+                if not isinstance(target, dict):
+                    continue
+                pid = int(target.get("pid", -1))
+                start_time = int(target.get("start_time", -1))
+                if pid <= 1 or pid in seen:
+                    continue
+                seen.add(pid)
+                results.append(stop_process(pid, start_time))
+            if not results:
+                raise ValueError
+            code = 0 if any(result_code == 0 for result_code, _ in results) else 2
+            message = "Stopped the app." if code == 0 else "; ".join(text for _, text in results)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            code, message = 2, "Invalid app selection. Refresh and select the app again."
+        print(message, flush=True)
+        raise SystemExit(code)
 
     previous = {}
     previous_total = None
