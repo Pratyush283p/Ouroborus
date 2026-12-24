@@ -4,7 +4,9 @@
 import json
 import os
 import re
+import signal
 import subprocess
+import sys
 import time
 
 PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
@@ -172,6 +174,7 @@ def snapshot(previous, previous_total, cpu_count, previous_time, cmd_cache, tick
         total_io += delta_io
         proc["cpu"] = delta_cpu / delta_total * cpu_count * 100
         proc["disk_bytes"] = delta_io
+        proc["disk_rate"] = delta_io / elapsed
         proc["memory"] = proc.pop("rss_bytes") / MEMORY_TOTAL * 100
         proc["network"] = net_state["rates"].get(pid, 0.0)
         rows.append(proc)
@@ -183,13 +186,170 @@ def snapshot(previous, previous_total, cpu_count, previous_time, cmd_cache, tick
     for proc in rows:
         proc["gpu"] = cached_gpu.get(proc["pid"])
         proc["disk"] = proc["disk_bytes"] / total_io * 100 if total_io else 0
-        for key in ("cpu_ticks", "start_time", "io_bytes", "disk_bytes"):
+        for key in ("cpu_ticks", "io_bytes", "disk_bytes"):
             del proc[key]
     rows.sort(key=lambda proc: (proc["cpu"], proc["network"]), reverse=True)
     return rows[:250], next_previous, total, now, cached_gpu
 
 
+def process_start_time(pid):
+    with open(f"/proc/{pid}/stat", encoding="ascii") as stat_file:
+        stat = stat_file.read()
+    fields = stat[stat.rfind(")") + 2 :].split()
+    return int(fields[19])
+
+
+def process_uid(pid):
+    with open(f"/proc/{pid}/status", encoding="ascii") as status_file:
+        for line in status_file:
+            if line.startswith("Uid:"):
+                return int(line.split()[1])
+    return -1
+
+
+def user_unit_for(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup", encoding="ascii") as cgroup_file:
+            paths = [line.partition("::")[2].strip() for line in cgroup_file if "::" in line]
+    except OSError:
+        return None
+
+    user_prefix = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/"
+    for path in paths:
+        if not path.startswith(user_prefix):
+            continue
+        units = [
+            part
+            for part in path[len(user_prefix) :].split("/")
+            if part.startswith("app-") and part.endswith((".service", ".scope"))
+        ]
+        if units:
+            # The innermost scope usually represents one desktop-launched app.
+            return units[-1]
+    return None
+
+
+def process_parents():
+    parents = {}
+    for entry in os.scandir("/proc"):
+        if not entry.name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry.name}/stat", encoding="ascii") as stat_file:
+                stat = stat_file.read()
+            fields = stat[stat.rfind(")") + 2 :].split()
+            parents[int(entry.name)] = int(fields[1])
+        except (OSError, ValueError, IndexError):
+            continue
+    return parents
+
+
+def descendants_of(root_pid):
+    parents = process_parents()
+    descendants = {root_pid}
+    changed = True
+    while changed:
+        changed = False
+        for pid, parent in parents.items():
+            if parent in descendants and pid not in descendants:
+                try:
+                    if process_uid(pid) != os.getuid():
+                        continue
+                except OSError:
+                    continue
+                descendants.add(pid)
+                changed = True
+    return descendants
+
+
+def is_ancestor_of_current(pid):
+    current = os.getpid()
+    parents = process_parents()
+    while current > 1:
+        if current == pid:
+            return True
+        current = parents.get(current, 1)
+    return False
+
+
+def process_name(pid):
+    try:
+        with open(f"/proc/{pid}/comm", encoding="utf-8") as comm_file:
+            return comm_file.read().strip().lower()
+    except OSError:
+        return ""
+
+
+def stop_process(pid, expected_start):
+    if pid <= 1 or pid == os.getpid():
+        return 2, "Refusing to stop a protected process."
+    try:
+        if process_uid(pid) != os.getuid():
+            return 2, "Only processes owned by the current user can be stopped."
+        if process_start_time(pid) != expected_start:
+            return 2, "That process has already exited or its PID has been reused. Refresh and select it again."
+        protected_names = {
+            "systemd", "hyprland", "quickshell", "dbus-broker", "dbus-daemon",
+            "pipewire", "wireplumber", "xdg-desktop-portal", "xdg-desktop-portal-hyprland",
+        }
+        if is_ancestor_of_current(pid) or process_name(pid) in protected_names:
+            return 2, "That process is part of the desktop session and is protected."
+    except (FileNotFoundError, ProcessLookupError, PermissionError, ValueError, IndexError):
+        return 2, "That process has already exited."
+
+    unit = user_unit_for(pid)
+    if unit:
+        try:
+            result = subprocess.run(
+                ["systemctl", "--user", "stop", unit],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if result.returncode == 0:
+                return 0, f"Stopped user service {unit}. It will stay stopped until started again."
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+
+    pids = descendants_of(pid)
+    ordered = sorted(pids, reverse=True)
+    for target in ordered:
+        try:
+            os.kill(target, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    deadline = time.monotonic() + 1.25
+    while time.monotonic() < deadline:
+        alive = []
+        for target in pids:
+            try:
+                os.kill(target, 0)
+                alive.append(target)
+            except (ProcessLookupError, PermissionError):
+                pass
+        if not alive:
+            return 0, "Stopped the process and its child processes."
+        time.sleep(0.05)
+
+    for target in pids:
+        try:
+            os.kill(target, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    return 0, "Force-stopped the process and its child processes after they did not exit."
+
+
 def main():
+    if len(sys.argv) == 4 and sys.argv[1] == "--stop":
+        try:
+            code, message = stop_process(int(sys.argv[2]), int(sys.argv[3]))
+        except ValueError:
+            code, message = 2, "Invalid process identifier."
+        print(message, flush=True)
+        raise SystemExit(code)
+
     previous = {}
     previous_total = None
     previous_time = None

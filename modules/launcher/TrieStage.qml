@@ -23,7 +23,7 @@ Item {
     readonly property string actionQuery: commands ? query.slice(prefix.length) : ""
     readonly property string command: actionQuery.split(" ")[0].toLowerCase()
     readonly property string argument: actionQuery.slice(command.length).trim()
-    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme)$/.test(command) && actionQuery.includes(" ")
+    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme|tasks)$/.test(command) && actionQuery.includes(" ")
     readonly property var commandContext: ({ screenState, search: field })
     readonly property var entries: commands ? commandEntries() : Apps.search("").map(adapt)
     property string settledQuery: ""
@@ -122,6 +122,11 @@ Item {
             return LauncherSchemes.query(query).map(asCommand);
         case "variant":
             return M3Variants.query(query).map(asCommand);
+        case "tasks":
+            return result(Tr.tr("Open Task Manager"), Tr.tr("View resource use and end a running task"), () => {
+                screenState.taskManager = true;
+                screenState.launcher = false;
+            });
         default:
             return LockThemes.query(argument).map((entry, index) => asCommand({
                 name: entry.name || entry.id, desc: entry.description, icon: "preferences-desktop-screensaver",

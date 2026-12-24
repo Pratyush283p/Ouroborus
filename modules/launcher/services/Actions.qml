@@ -83,6 +83,12 @@ Searcher {
                 icon: "lock_clock",
                 command: ["autocomplete", "lock"]
             },
+            {
+                name: "Task Manager",
+                description: "See app resource use and end a task",
+                icon: "monitor_heart",
+                command: ["autocomplete", "tasks"]
+            },
             ...GlobalConfig.launcher.actions.filter(a => (a.enabled ?? true) && (GlobalConfig.launcher.enableDangerousActions || !(a.dangerous ?? false)) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "gpu" || Config.launcher.enableSupergfxctl) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "ai" || GlobalConfig.launcher.enableAiSearch))
         ]
 
@@ -111,6 +117,9 @@ Searcher {
                 } else if (command[1] === "wallpaper") {
                     list.screenState.launcher = false;
                     Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
+                } else if (command[1] === "tasks") {
+                    list.screenState.taskManager = true;
+                    list.screenState.launcher = false;
                 } else {
                     list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
                 }

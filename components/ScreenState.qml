@@ -12,6 +12,7 @@ PersistentProperties {
     property bool utilities
     property bool sidebar
     property bool overview
+    property bool taskManager
 
     // The phone whose storage the sidebar is browsing, empty while its tabs are showing. The file
     // explorer takes the card over rather than having a panel of its own (see
