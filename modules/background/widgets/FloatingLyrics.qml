@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Effects
 import Caelestia.Config
 import Caelestia.I18n
+import Caelestia.Services
 import qs.services
 
 // Adapted from dhrruvsharma/shell, modules/desktopwidgets/LyricsWidget.qml (GPL-3.0).

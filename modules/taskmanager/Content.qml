@@ -26,7 +26,7 @@ StyledRect {
     property bool active
 
     readonly property var sortedProcesses: {
-        const rows = [...processes];
+        const rows = [...appProcesses];
         const key = sortKey;
         const direction = descending ? -1 : 1;
         rows.sort((a, b) => {
@@ -38,7 +38,34 @@ StyledRect {
         });
         return rows;
     }
-    readonly property real processCpu: processes.reduce((total, process) => total + Number(process.cpu ?? 0), 0)
+    readonly property var appProcesses: {
+        const appNames = Object.create(null);
+        for (const window of Hypr.toplevels.values) {
+            const info = window.lastIpcObject ?? {};
+            const pid = Number(info.pid ?? -1);
+            if (pid > 1)
+                appNames[pid] = info.title || info.class || window.title || Tr.tr("App");
+        }
+        const byPid = Object.create(null);
+        for (const process of processes)
+            byPid[process.pid] = process;
+        const apps = [];
+        for (const process of processes) {
+            let pid = process.pid;
+            let appName = "";
+            for (let depth = 0; pid > 1 && depth < 32; depth++) {
+                if (appNames[pid]) {
+                    appName = appNames[pid];
+                    break;
+                }
+                pid = byPid[pid]?.ppid ?? 0;
+            }
+            if (appName)
+                apps.push(Object.assign({}, process, { name: appName }));
+        }
+        return apps;
+    }
+    readonly property real processCpu: appProcesses.reduce((total, process) => total + Number(process.cpu ?? 0), 0)
 
     function setSort(key: string): void {
         if (sortKey === key)
@@ -168,7 +195,7 @@ StyledRect {
             }
             SummaryCard {
                 title: Tr.tr("Processes")
-                value: String(root.processes.length)
+                value: String(root.appProcesses.length)
                 detail: Tr.tr("running")
                 accent: Colours.palette.m3secondary
             }
@@ -226,14 +253,12 @@ StyledRect {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Tokens.spacing.extraSmall
-                    Header { title: Tr.tr("Name"); key: "name"; widthValue: 155 }
-                    Header { title: "% CPU"; key: "cpu"; widthValue: 70 }
-                    Header { title: "% RAM"; key: "memory"; widthValue: 75 }
-                    Header { title: "% GPU"; key: "gpu"; widthValue: 70 }
-                    Header { title: Tr.tr("Disk I/O"); key: "disk_rate"; widthValue: 110 }
-                    Header { title: Tr.tr("Network"); key: "network"; widthValue: 100 }
-                    Header { title: "PID"; key: "pid"; widthValue: 72 }
-                    Header { title: Tr.tr("Command"); key: "command"; fill: true }
+                    Header { title: Tr.tr("App"); key: "name"; widthValue: 190 }
+                    Header { title: "% CPU"; key: "cpu"; widthValue: 82 }
+                    Header { title: "% RAM"; key: "memory"; widthValue: 82 }
+                    Header { title: "% GPU"; key: "gpu"; widthValue: 82 }
+                    Header { title: Tr.tr("Disk I/O"); key: "disk_rate"; widthValue: 140 }
+                    Header { title: Tr.tr("Network"); key: "network"; fill: true }
                 }
 
                 StyledListView {
@@ -263,14 +288,12 @@ StyledRect {
                             anchors.rightMargin: Tokens.padding.small
                             spacing: Tokens.spacing.extraSmall
 
-                            Cell { text: row.modelData.name; widthValue: 155; strong: true }
-                            Cell { text: `${Number(row.modelData.cpu).toFixed(1)}%`; widthValue: 70 }
-                            Cell { text: `${Number(row.modelData.memory).toFixed(1)}%`; widthValue: 75 }
-                            Cell { text: row.modelData.gpu == null ? "—" : `${Number(row.modelData.gpu).toFixed(1)}%`; widthValue: 70 }
-                            Cell { text: root.formatRate(Number(row.modelData.disk_rate ?? 0)); widthValue: 110 }
-                            Cell { text: root.formatRate(Number(row.modelData.network ?? 0)); widthValue: 100 }
-                            Cell { text: String(row.modelData.pid); widthValue: 72 }
-                            Cell { text: row.modelData.command; fill: true }
+                            Cell { text: row.modelData.name; widthValue: 190; strong: true }
+                            Cell { text: `${Number(row.modelData.cpu).toFixed(1)}%`; widthValue: 82 }
+                            Cell { text: `${Number(row.modelData.memory).toFixed(1)}%`; widthValue: 82 }
+                            Cell { text: row.modelData.gpu == null ? "—" : `${Number(row.modelData.gpu).toFixed(1)}%`; widthValue: 82 }
+                            Cell { text: root.formatRate(Number(row.modelData.disk_rate ?? 0)); widthValue: 140 }
+                            Cell { text: root.formatRate(Number(row.modelData.network ?? 0)); fill: true }
                         }
 
                         TapHandler {
