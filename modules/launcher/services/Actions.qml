@@ -90,6 +90,12 @@ Searcher {
                 icon: "monitor_heart",
                 command: ["autocomplete", "tasks"]
             },
+            {
+                name: "Random Wallpaper",
+                description: "Apply a random wallpaper",
+                icon: "shuffle",
+                command: ["autocomplete", "random"]
+            },
             ...GlobalConfig.launcher.actions.filter(a => (a.enabled ?? true) && (GlobalConfig.launcher.enableDangerousActions || !(a.dangerous ?? false)) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "gpu" || Config.launcher.enableSupergfxctl) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "ai" || GlobalConfig.launcher.enableAiSearch))
         ]
 
@@ -118,6 +124,9 @@ Searcher {
                 } else if (command[1] === "wallpaper") {
                     list.screenState.launcher = false;
                     Quickshell.execDetached([`${Paths.home}/.local/bin/skwd-wall-v2`]);
+                } else if (command[1] === "random") {
+                    Wallpapers.setRandom();
+                    list.screenState.launcher = false;
                 } else if (command[1] === "tasks") {
                     list.screenState.taskManager = true;
                     list.screenState.launcher = false;
