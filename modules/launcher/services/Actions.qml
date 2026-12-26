@@ -6,14 +6,16 @@ import Quickshell.Io
 import Caelestia.Config
 import Caelestia.I18n
 import Caelestia.Services
-import qs.utils
 import qs.services
+import qs.utils
 import qs.modules.launcher
 
 Searcher {
     id: root
 
     property var usage: ({})
+    property var pendingWidgetScreenState: null
+    property string pendingWidgetMonitor: ""
 
     function recordUse(id: string): void {
         const previous = root.usage[id];
@@ -47,6 +49,38 @@ Searcher {
 
     list: variants.instances
     useFuzzy: GlobalConfig.launcher.useFuzzy.actions
+
+    Timer {
+        id: widgetPrepareTimer
+
+        interval: 80
+        onTriggered: {
+            if (!widgetPrepareProc.running)
+                widgetPrepareProc.running = true;
+        }
+    }
+
+    Process {
+        id: widgetPrepareProc
+
+        command: ["python3", Quickshell.shellPath("scripts/widget-edit-workspace.py"), "--enter", root.pendingWidgetMonitor]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const state = root.pendingWidgetScreenState;
+                root.pendingWidgetScreenState = null;
+                if (!state)
+                    return;
+                try {
+                    state.widgetEditReturn = JSON.parse(text.trim());
+                } catch (e) {
+                    state.widgetEditReturn = null;
+                }
+                GlobalConfig.background.desktopWidgets.enabled = true;
+                state.widgetEdit = true;
+                state.launcher = false;
+            }
+        }
+    }
 
     FileView {
         id: usageStorage
@@ -91,6 +125,12 @@ Searcher {
                 command: ["autocomplete", "tasks"]
             },
             {
+                name: "OS Switcher",
+                description: "Boot once into another OS and return on restart",
+                icon: "swap_horiz",
+                command: ["autocomplete", "os"]
+            },
+            {
                 name: "Random Wallpaper",
                 description: "Apply a random wallpaper",
                 icon: "shuffle",
@@ -108,7 +148,7 @@ Searcher {
                 icon: "content_paste",
                 command: ["stashd-toggle"]
             },
-            ...GlobalConfig.launcher.actions.filter(a => (a.enabled ?? true) && (GlobalConfig.launcher.enableDangerousActions || !(a.dangerous ?? false)) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "gpu" || Config.launcher.enableSupergfxctl) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "ai" || GlobalConfig.launcher.enableAiSearch))
+            ...GlobalConfig.launcher.actions.filter(a => (a.enabled ?? true) && (GlobalConfig.launcher.enableDangerousActions || !(a.dangerous ?? false)) && !(a.command?.[0] === "caelestia" && a.command?.[1] === "wallpaper" && a.command?.[2] === "-r") && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "gpu" || Config.launcher.enableSupergfxctl) && (a.command?.[0] !== "autocomplete" || a.command?.[1] !== "ai" || GlobalConfig.launcher.enableAiSearch))
         ]
 
         Action {}
@@ -142,14 +182,22 @@ Searcher {
                 } else if (command[1] === "tasks") {
                     list.screenState.taskManager = true;
                     list.screenState.launcher = false;
+                } else if (command[1] === "os") {
+                    list.screenState.osSwitcher = true;
+                    list.screenState.launcher = false;
                 } else {
                     list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
                 }
-            } else if (command[0] === "widgets") {
-                // Hands the desktop over to its own rearrange mode rather than running anything
-                GlobalConfig.background.desktopWidgets.enabled = true;
+            } else if (command[0] === "caelestia" && command[1] === "wallpaper" && command[2] === "-r") {
+                Wallpapers.setRandom();
                 list.screenState.launcher = false;
-                list.screenState.widgetEdit = true;
+            } else if (command[0] === "widgets") {
+                const screen = list.screenState.modelData;
+                const mon = Hypr.monitorFor(screen);
+                root.pendingWidgetScreenState = list.screenState;
+                root.pendingWidgetMonitor = mon?.name ?? screen?.name ?? "";
+                list.screenState.launcher = false;
+                widgetPrepareTimer.restart();
             } else if (command[0] === "cybercenter") {
                 list.screenState.launcher = false;
                 Quickshell.execDetached([

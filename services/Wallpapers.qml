@@ -84,7 +84,19 @@ Searcher {
             let randomIndex = Math.floor(Math.random() * pool.length);
             queueWallpaper(pool[randomIndex], fromSettings);
         } else {
-            Quickshell.execDetached(["caelestia", "wallpaper", "-r", ...smartArg]);
+            const liveDir = Quickshell.env("CAELESTIA_LIVE_WALLPAPERS_DIR") || (Paths.wallsdir.substring(0, Paths.wallsdir.lastIndexOf('/')) + "/Live-Wallpapers");
+            const cfgPath = `${Quickshell.env("XDG_CONFIG_HOME") || Paths.home + "/.config"}/skwd-wall-v2/config.json`;
+            Quickshell.execDetached([
+                "python3",
+                Quickshell.shellPath("scripts/skwd-apply-wallpaper.py"),
+                "--random",
+                Paths.wallsdir,
+                liveDir,
+                Paths.data,
+                cfgPath,
+                actualCurrent || "",
+                ...(fromSettings ? ["--settings-transition"] : [])
+            ]);
         }
     }
 

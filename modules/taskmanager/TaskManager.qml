@@ -10,6 +10,7 @@ Scope {
 
         TaskManagerWindow {
             required property ShellScreen modelData
+
             screen: modelData
         }
     }

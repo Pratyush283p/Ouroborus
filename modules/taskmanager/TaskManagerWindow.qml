@@ -63,5 +63,4 @@ StyledWindow {
         active: root.open
         onCloseRequested: root.screenState.taskManager = false
     }
-
 }

@@ -58,7 +58,7 @@ WidgetCard {
 
     title: lyrics.classic ? Tr.tr("Lyrics") : ""
     icon: lyrics.classic ? "lyrics" : ""
-    padding: lyrics.style === "line" ? Tokens.padding.medium : lyrics.style === "highlight" ? Tokens.padding.large : Tokens.padding.largeIncreased
+    padding: lyrics.style === "floating" ? 0 : lyrics.style === "line" ? Tokens.padding.medium : lyrics.style === "highlight" ? Tokens.padding.large : Tokens.padding.largeIncreased
 
     // MPRIS positions only move when asked, so without this the line would never advance. Paused playback
     // holds still, which costs nothing while the desktop is sitting there
@@ -186,15 +186,15 @@ WidgetCard {
 
     Loader {
         Layout.fillWidth: true
+        Layout.fillHeight: true
         active: lyrics.style === "floating"
         visible: active
         sourceComponent: FloatingLyrics {
+            source: lyrics.source
+            position: lyrics.clock.position
+            currentLine: lyrics.currentLine
             preview: lyrics.preview
             editing: lyrics.gridHost?.editMode ?? false
-            position: lyrics.clock.position * 1000
-            playing: lyrics.source.isPlaying
-            paused: lyrics.source.available && !playing
-            place: lyrics.gridHost ? (lyrics.x + lyrics.width / 2) / Math.max(1, lyrics.gridHost.width) : 0.5
         }
     }
 

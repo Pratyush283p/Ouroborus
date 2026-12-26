@@ -17,6 +17,7 @@ import "modules/areapicker"
 import "modules/notifpopout"
 import "modules/overview"
 import "modules/taskmanager"
+import "modules/osswitcher"
 import "modules/polkit"
 import "modules/todopopout"
 import "modules/notepadpopout"
@@ -34,6 +35,7 @@ import qs.modules.background
 import qs.modules.bottomtext
 import qs.modules.drawers
 import qs.modules.taskmanager
+import qs.modules.osswitcher
 import qs.modules.lock
 import qs.daemons
 
@@ -80,6 +82,7 @@ ShellRoot {
     NotifPopout {}
     Overview {}
     TaskManager {}
+    OsSwitcher {}
     TodoPopout {}
     NotepadPopout {}
     AiChatPopout {}

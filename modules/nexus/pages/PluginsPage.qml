@@ -17,6 +17,7 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
+    property int activeTab: 0
     property string authMode: "ask_everytime"
     property string selectedAiCli: "agy"
     property var installedAiClis: [{ id: "agy", label: "Antigravity" }]
@@ -170,8 +171,76 @@ PageBase {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.bottomMargin: Tokens.spacing.medium
+            spacing: Tokens.spacing.small
+
+            TextButton {
+                text: Tr.tr("Ouroborus Plugins")
+                type: root.activeTab === 0 ? TextButton.Filled : TextButton.Tonal
+                onClicked: root.activeTab = 0
+            }
+
+            TextButton {
+                text: Tr.tr("Caelestia Native")
+                type: root.activeTab === 1 ? TextButton.Filled : TextButton.Tonal
+                onClicked: root.activeTab = 1
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+        }
+
         ColumnLayout {
             Layout.fillWidth: true
+            visible: root.activeTab === 1
+            spacing: Tokens.spacing.medium
+
+            ConnectedRect {
+                first: true
+                last: true
+                Layout.fillWidth: true
+                implicitHeight: nativeCol.implicitHeight + Tokens.padding.large * 2
+
+                ColumnLayout {
+                    id: nativeCol
+
+                    anchors.centerIn: parent
+                    width: parent.width - Tokens.padding.large * 2
+                    spacing: Tokens.spacing.small
+
+                    MaterialIcon {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "handyman"
+                        color: Colours.palette.m3outlineVariant
+                        fontStyle: Tokens.font.icon.extraLarge
+                    }
+
+                    StyledText {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: Tr.tr("Page under construction")
+                        color: Colours.palette.m3onSurfaceVariant
+                        font: Tokens.font.title.medium
+                    }
+
+                    StyledText {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        text: Tr.tr("Caelestia 2.6.0's native Plugins page is still a placeholder upstream (0 loaded plugins). This separate tab preserves the upstream native slot without affecting your Ouroborus Plugins page.")
+                        color: Colours.palette.m3outline
+                        font: Tokens.font.body.small
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.activeTab === 0
             spacing: Tokens.spacing.extraSmall / 2
 
             SectionHeader {

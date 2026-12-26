@@ -115,12 +115,20 @@ def read_process(pid, cmd_cache):
             pass
 
         cache_key = (pid, start_time)
-        cached_cmd = cmd_cache.get(cache_key)
-        if cached_cmd is None:
+        cached_meta = cmd_cache.get(cache_key)
+        if cached_meta is None:
             with open(f"/proc/{pid}/cmdline", "rb") as cmdline_file:
                 args = [part.decode(errors="replace") for part in cmdline_file.read().split(b"\0") if part]
             cached_cmd = " ".join(args) if args else name
-            cmd_cache[cache_key] = cached_cmd
+            try:
+                exe_name = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+            except OSError:
+                exe_name = name
+            unit = user_unit_for(pid) or ""
+            cached_meta = (cached_cmd, exe_name, unit)
+            cmd_cache[cache_key] = cached_meta
+        else:
+            cached_cmd, exe_name, unit = cached_meta
 
         with open(f"/proc/{pid}/statm", encoding="ascii") as statm_file:
             rss_bytes = int(statm_file.read().split()[1]) * PAGE_SIZE
@@ -129,6 +137,8 @@ def read_process(pid, cmd_cache):
             "pid": pid,
             "ppid": parent_pid,
             "name": name,
+            "exe": exe_name,
+            "app_unit": unit,
             "command": cached_cmd,
             "uid": uid,
             "cpu_ticks": cpu_ticks,

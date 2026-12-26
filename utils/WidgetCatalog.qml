@@ -301,7 +301,7 @@ Singleton {
                 {
                     id: "floating",
                     name: Tr.tr("Floating synced lyrics"),
-                    height: 4,
+                    height: 6,
                     width: 16
                 },
                 {

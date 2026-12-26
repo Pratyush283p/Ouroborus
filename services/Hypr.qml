@@ -47,10 +47,16 @@ Singleton {
     readonly property alias options: extras.options
     readonly property alias devices: extras.devices
 
+    property string _pendingClearSpecialMon: ""
     property string lastSpecialWorkspace: ""
     property bool gesturesRegistered
 
     signal configReloaded
+
+    function scheduleClearStaleSpecialFocus(mon: string): void {
+        _pendingClearSpecialMon = mon;
+        clearSpecialFocusTimer.restart();
+    }
 
     function activeWsIdFor(monitor: var, screen = null): int {
         const name = monitor?.name ?? screen?.name ?? root.focusedMonName;
@@ -147,22 +153,29 @@ Singleton {
                 Hyprland.refreshWorkspaces();
         } else if (n === "activespecial") {
             const parts = data.split(",");
-            const specialName = parts[0] ?? "";
+            const rawSpecial = parts[0] ?? "";
+            const specialName = rawSpecial.startsWith("special:") ? rawSpecial : "";
             const mon = parts[1] || root.focusedMonName || root.monitors.values[0]?.name || "";
+            const prevSpecial = mon ? String(root.monSpecialName[mon] ?? "") : "";
             if (mon)
                 root.monSpecialName = Object.assign({}, root.monSpecialName, {
                     [mon]: specialName
                 });
+            if (mon && prevSpecial.startsWith("special:") && !specialName)
+                root.scheduleClearStaleSpecialFocus(mon);
             if (fromWatcher)
                 Hyprland.refreshWorkspaces();
         } else if (n === "activespecialv2") {
             const parts = data.split(",");
-            const specialName = parts[1] || parts[0] || "";
-            const mon = parts[2] || root.focusedMonName || root.monitors.values[0]?.name || "";
+            const specialName = parts.find(p => p.startsWith("special:")) ?? "";
+            const mon = (parts.length > 1 ? parts[parts.length - 1] : "") || root.focusedMonName || root.monitors.values[0]?.name || "";
+            const prevSpecial = mon ? String(root.monSpecialName[mon] ?? "") : "";
             if (mon)
                 root.monSpecialName = Object.assign({}, root.monSpecialName, {
                     [mon]: specialName
                 });
+            if (mon && prevSpecial.startsWith("special:") && !specialName)
+                root.scheduleClearStaleSpecialFocus(mon);
             if (fromWatcher)
                 Hyprland.refreshWorkspaces();
         } else if (n === "activewindowv2") {
@@ -195,6 +208,10 @@ Singleton {
 
     function dispatch(request: string): void {
         Hyprland.dispatch(request);
+    }
+
+    function refreshToplevels(): void {
+        Hyprland.refreshToplevels();
     }
 
     function focusWorkspace(ws: var): void {
@@ -388,6 +405,7 @@ Singleton {
     Component.onCompleted: {
         reloadDynamicConfs();
         syncMonitorsFromHyprctl();
+        scheduleClearStaleSpecialFocus("");
     }
 
     Connections {
@@ -477,6 +495,28 @@ Singleton {
 
         interval: 1000
         onTriggered: socket2Watcher.running = true
+    }
+
+    Timer {
+        id: clearSpecialFocusTimer
+
+        interval: 15
+        onTriggered: {
+            const mon = root._pendingClearSpecialMon;
+            root._pendingClearSpecialMon = "";
+            if (!clearSpecialFocusProc.running) {
+                clearSpecialFocusProc.targetMon = mon;
+                clearSpecialFocusProc.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: clearSpecialFocusProc
+
+        property string targetMon: ""
+
+        command: ["python3", Quickshell.shellPath("scripts/widget-edit-workspace.py"), "--clear-special", targetMon]
     }
 
     Connections {

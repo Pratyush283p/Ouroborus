@@ -69,16 +69,6 @@ Item {
             entryIndex: p.index
         }))
 
-    Process {
-        id: depthWidgetEditor
-
-        command: [Paths.home + "/.local/bin/skwd-wall-v2", "--widgets"]
-        onExited: {
-            if (root.screenState)
-                root.screenState.widgetEdit = true;
-        }
-    }
-
     function slotFor(index: int): var {
         return placements[index] ?? ({
                 col: 0,
@@ -162,6 +152,16 @@ Item {
         }));
     }
 
+    function restoreWorkspaceState(): void {
+        const state = root.screenState;
+        const ret = state?.widgetEditReturn;
+        if (!ret)
+            return;
+
+        state.widgetEditReturn = null;
+        Quickshell.execDetached(["python3", Quickshell.shellPath("scripts/widget-edit-workspace.py"), "--exit", JSON.stringify(ret)]);
+    }
+
     onWallpaperKeyChanged: {
         root.heldIndex = -1;
         root.addingWidget = false;
@@ -175,6 +175,8 @@ Item {
         else {
             root.addingWidget = false;
             root.stylingIndex = -1;
+            if (!depthWidgetEditor.running)
+                restoreWorkspaceState();
         }
     }
 
@@ -184,6 +186,16 @@ Item {
     Keys.onEscapePressed: {
         if (screenState)
             screenState.widgetEdit = false;
+    }
+
+    Process {
+        id: depthWidgetEditor
+
+        command: [Paths.home + "/.local/bin/skwd-wall-v2", "--widgets"]
+        onExited: {
+            if (root.screenState)
+                root.screenState.widgetEdit = true;
+        }
     }
 
     // How far the rearrange overlays are in. The mode is entered by holding a card, and everything it

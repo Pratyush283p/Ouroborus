@@ -13,6 +13,7 @@ PersistentProperties {
     property bool sidebar
     property bool overview
     property bool taskManager
+    property bool osSwitcher
 
     // The phone whose storage the sidebar is browsing, empty while its tabs are showing. The file
     // explorer takes the card over rather than having a panel of its own (see
@@ -31,6 +32,8 @@ PersistentProperties {
 
     // The desktop's widget layout is being rearranged: the cards are draggable and snap to the grid
     property bool widgetEdit
+    // Saved workspace/special state to restore once widget rearrangement finishes
+    property var widgetEditReturn: null
 
     // Text to put in the launcher's search field as it opens, for the things that want the launcher
     // in one of its modes rather than on apps - press and hold on the wallpaper, which opens it on

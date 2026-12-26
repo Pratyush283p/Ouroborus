@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import random
 import socket
 import subprocess
 import sys
@@ -125,10 +126,45 @@ def restore_missing_renderers():
         subprocess.run(["skwd-helm", "apply", path, "--output", name], check=True, timeout=15)
 
 
+def apply_random(walls_dir, live_dir, data_dir, config_path, exclude_path="", *, settings_transition=False):
+    image_exts = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp"}
+    video_exts = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"}
+    candidates = []
+    for base, exts in ((Path(walls_dir), image_exts), (Path(live_dir), video_exts)):
+        if not base.is_dir():
+            continue
+        for item in base.rglob("*"):
+            if not item.is_file():
+                continue
+            if "/.thumbs/" in str(item):
+                continue
+            if item.suffix.lower() in exts:
+                candidates.append(str(item))
+    if not candidates:
+        raise ValueError("No wallpaper candidates found")
+    pool = [p for p in candidates if p != exclude_path] or candidates
+    chosen = random.choice(pool)
+    if config_path.parent.is_dir():
+        with config_path.with_name(".ouroborus-apply.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            apply(chosen, Path(data_dir), config_path, settings_transition=settings_transition)
+    else:
+        apply(chosen, Path(data_dir), config_path, settings_transition=settings_transition)
+
+
 if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--restore-missing"]:
             restore_missing_renderers()
+        elif sys.argv[1] == "--random":
+            # Args: --random <walls_dir> <live_dir> <data_dir> <config_path> [exclude_path] [--settings-transition]
+            rest = sys.argv[2:]
+            settings_transition = "--settings-transition" in rest
+            pos = [arg for arg in rest if arg != "--settings-transition"]
+            walls_dir, live_dir, data_dir, cfg_path = pos[:4]
+            exclude_path = pos[4] if len(pos) > 4 else ""
+            apply_random(walls_dir, live_dir, data_dir, Path(cfg_path), exclude_path,
+                         settings_transition=settings_transition)
         else:
             if sys.argv[1] == "--picker":
                 _, _, path, data_dir, config_path, params = sys.argv

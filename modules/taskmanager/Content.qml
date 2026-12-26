@@ -14,8 +14,6 @@ import qs.services
 StyledRect {
     id: root
 
-    signal closeRequested()
-
     property var processes: []
     property int selectedPid: -1
     property int selectedStartTime: -1
@@ -25,7 +23,6 @@ StyledRect {
     property string statusText: Tr.tr("Select an app to end its task")
     property string stopOutput: ""
     property bool active
-
     readonly property var sortedProcesses: {
         const rows = [...appProcesses];
         const key = sortKey;
@@ -40,18 +37,21 @@ StyledRect {
         return rows;
     }
     readonly property var appProcesses: {
+        const byPid = Object.create(null);
+        for (const process of processes)
+            byPid[process.pid] = process;
         const appNames = Object.create(null);
         for (const window of Hypr.toplevels.values) {
             const info = window.lastIpcObject ?? {};
             const pid = Number(info.pid ?? -1);
             if (pid > 1) {
-                const name = info.class || info.initialClass || info.title || window.title || Tr.tr("App");
-                appNames[pid] = { name, key: String(name).toLowerCase() };
+                const rawClass = info.class || info.initialClass || "";
+                const fallback = info.title || window.title || "";
+                const meta = canonicalApp(rawClass, fallback, byPid[pid]);
+                if (!appNames[pid] || rawClass)
+                    appNames[pid] = meta;
             }
         }
-        const byPid = Object.create(null);
-        for (const process of processes)
-            byPid[process.pid] = process;
         const groups = Object.create(null);
         for (const process of processes) {
             let pid = process.pid;
@@ -67,9 +67,10 @@ StyledRect {
             }
             if (!app)
                 continue;
-            let group = groups[app.key];
+            const normKey = app.key;
+            let group = groups[normKey];
             if (!group) {
-                group = groups[app.key] = {
+                group = groups[normKey] = {
                     name: app.name, cpu: 0, memory: 0, gpu: 0, hasGpu: false,
                     disk_rate: 0, network: 0, targetsByPid: Object.create(null)
                 };
@@ -98,6 +99,30 @@ StyledRect {
         });
     }
     readonly property real processCpu: appProcesses.reduce((total, process) => total + Number(process.cpu ?? 0), 0)
+
+    signal closeRequested()
+
+    function normalizeAppKey(raw: string): string {
+        return String(raw ?? "").toLowerCase().replace(/(\.desktop|\.bin|-bin|\.exe)$/i, "").replace(/[^a-z0-9]+/g, "");
+    }
+
+    function canonicalApp(rawClass: string, fallbackTitle: string, owner: var): var {
+        const cls = String(rawClass ?? "").trim();
+        const entry = cls ? DesktopEntries.heuristicLookup(cls) : null;
+        if (entry) {
+            const label = entry.name || cls;
+            return { name: label, key: normalizeAppKey(entry.id || label) };
+        }
+        const unit = String(owner?.app_unit ?? "").trim();
+        if (unit) {
+            const cleanUnit = unit.replace(/^app-(?:[^-]+-)?/, "").replace(/(?:[@-][0-9a-f]+)?(?:\.scope|\.service)$/, "");
+            const label = cls || owner?.name || cleanUnit || fallbackTitle || Tr.tr("App");
+            return { name: label, key: normalizeAppKey(cls || cleanUnit || unit) };
+        }
+        const exe = String(owner?.exe ?? "").trim();
+        const label = cls || exe || fallbackTitle || Tr.tr("App");
+        return { name: label, key: normalizeAppKey(cls || exe || fallbackTitle || Tr.tr("App")) };
+    }
 
     function setSort(key: string): void {
         if (sortKey === key)
@@ -142,9 +167,10 @@ StyledRect {
     }
 
     onActiveChanged: {
-        if (active)
+        if (active) {
+            Hypr.refreshToplevels();
             refresh();
-        else {
+        } else {
             monitorProc.running = false;
             retry.stop();
         }
@@ -175,6 +201,7 @@ StyledRect {
 
     Process {
         id: stopProc
+
         stdout: SplitParser {
             onRead: line => root.stopOutput += `${line}\n`
         }
@@ -191,6 +218,7 @@ StyledRect {
 
     Timer {
         id: retry
+
         interval: 1500
         onTriggered: root.refresh()
     }
@@ -239,6 +267,7 @@ StyledRect {
                 implicitWidth: 86
                 implicitHeight: 38
                 onClicked: root.refresh()
+
                 StyledText { anchors.centerIn: parent; text: Tr.tr("Refresh"); font: Tokens.font.body.small; color: Colours.palette.m3onSurface }
             }
         }
@@ -263,6 +292,7 @@ StyledRect {
                 implicitHeight: 38
                 enabled: root.selectedPid > 1 && !stopProc.running
                 onClicked: root.endSelectedTask()
+
                 StyledText { anchors.centerIn: parent; text: Tr.tr("End task"); font: Tokens.font.body.small; color: parent.enabled ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant }
             }
         }
@@ -282,6 +312,7 @@ StyledRect {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Tokens.spacing.extraSmall
+
                     Header { title: Tr.tr("App"); key: "name"; widthValue: 190 }
                     Header { title: "% CPU"; key: "cpu"; widthValue: 82 }
                     Header { title: "% RAM"; key: "memory"; widthValue: 82 }
@@ -292,6 +323,7 @@ StyledRect {
 
                 StyledListView {
                     id: processList
+
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
@@ -300,8 +332,10 @@ StyledRect {
 
                     delegate: Item {
                         id: row
+
                         required property var modelData
                         readonly property bool selected: root.selectedPid === modelData.pid && root.selectedStartTime === modelData.start_time
+
                         width: processList.width
                         height: 38
 
@@ -356,6 +390,7 @@ StyledRect {
         implicitWidth: 42
         implicitHeight: 38
         onClicked: root.closeRequested()
+
         MaterialIcon { anchors.centerIn: parent; text: "close"; color: Colours.palette.m3onSurface; fontStyle: Tokens.font.icon.small }
     }
 
@@ -364,6 +399,7 @@ StyledRect {
         required property string value
         required property string detail
         required property color accent
+
         Layout.preferredWidth: 132
         Layout.preferredHeight: 66
         radius: Tokens.rounding.medium
@@ -373,6 +409,7 @@ StyledRect {
             anchors.fill: parent
             anchors.margins: Tokens.padding.small
             spacing: 1
+
             StyledText { text: parent.parent.title; font: Tokens.font.label.small; color: parent.parent.accent }
             StyledText { text: parent.parent.value; font: Tokens.font.title.medium; color: Colours.palette.m3onSurface }
             StyledText { text: parent.parent.detail; font: Tokens.font.label.small; color: Colours.palette.m3onSurfaceVariant; elide: Text.ElideRight }
@@ -384,12 +421,14 @@ StyledRect {
         required property string key
         property bool fill
         property real widthValue
+
         Layout.preferredWidth: fill ? 0 : widthValue
         Layout.fillWidth: fill
         implicitWidth: fill ? 0 : widthValue
         implicitHeight: 34
         type: ButtonBase.Text
         onClicked: root.setSort(key)
+
         StyledText {
             anchors.fill: parent
             anchors.leftMargin: Tokens.padding.extraSmall
@@ -406,9 +445,11 @@ StyledRect {
         property bool fill
         property bool strong
         property real widthValue
+
         Layout.preferredWidth: fill ? 0 : widthValue
         Layout.fillWidth: fill
         implicitHeight: 36
+
         StyledText {
             anchors.fill: parent
             anchors.leftMargin: Tokens.padding.extraSmall

@@ -23,7 +23,7 @@ Item {
     readonly property string actionQuery: commands ? query.slice(prefix.length) : ""
     readonly property string command: actionQuery.split(" ")[0].toLowerCase()
     readonly property string argument: actionQuery.slice(command.length).trim()
-    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme|task|tasks|taskmanager|random)$/.test(command) && actionQuery.includes(" ")
+    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme|task|tasks|taskmanager|os|osswitcher|switchos|boot|random)$/.test(command) && actionQuery.includes(" ")
     readonly property var commandContext: ({ screenState, search: field })
     readonly property var entries: commands ? commandEntries() : Apps.search("").map(adapt)
     property string settledQuery: ""
@@ -127,6 +127,14 @@ Item {
         case "taskmanager":
             return result(Tr.tr("Open Task Manager"), Tr.tr("View resource use and end a running task"), () => {
                 screenState.taskManager = true;
+                screenState.launcher = false;
+            });
+        case "os":
+        case "osswitcher":
+        case "switchos":
+        case "boot":
+            return result(Tr.tr("Open OS Switcher"), Tr.tr("Boot once into another OS and return on restart"), () => {
+                screenState.osSwitcher = true;
                 screenState.launcher = false;
             });
         case "random":
