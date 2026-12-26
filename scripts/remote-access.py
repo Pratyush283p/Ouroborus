@@ -26,8 +26,6 @@ MOBILE_MOUNT_DIR = os.path.join(HOME, "MobileDrive")
 TAILDROP_DIR = os.path.join(HOME, "Downloads", "Taildrop")
 GTK_BOOKMARKS = os.path.join(HOME, ".config", "gtk-3.0", "bookmarks")
 MOBILE_UNIT = "ouroborus-mobile-drive"
-MOBILE_WATCH_UNIT = "ouroborus-mobile-watch.service"
-MOBILE_WATCH_UNIT_PATH = os.path.join(HOME, ".config", "systemd", "user", MOBILE_WATCH_UNIT)
 BOOT_LOCK_FLAG = os.path.join(STATE_DIR, "remote-boot-lock.flag")
 AUTOLOGIN_CONF = "/etc/sddm.conf.d/20-ouroborus-autologin.conf"
 SUNSHINE_UNIT = "app-dev.lizardbyte.app.Sunshine.service"
@@ -46,7 +44,6 @@ def load_state() -> dict:
         "mobilePort": 8080,
         "mobileUser": "",
         "mobilePass": "",
-        "mobileAutoMount": True,
     }
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
@@ -251,8 +248,6 @@ def status() -> dict:
             "proto": st.get("mobileProto", "webdav"),
             "port": int(st.get("mobilePort") or 8080),
             "user": st.get("mobileUser", ""),
-            "autoMount": bool(st.get("mobileAutoMount", True)),
-            "watchActive": os.path.exists(MOBILE_WATCH_UNIT_PATH) and run_cmd(["systemctl", "--user", "is-active", MOBILE_WATCH_UNIT], timeout=2.0)[1].strip() == "active",
         },
     }
 
@@ -646,117 +641,6 @@ def receive_taildrop() -> dict:
     return {"ok": True, "taildropDir": TAILDROP_DIR, "output": out.strip() or "Checked Taildrop inbox."}
 
 
-def set_mobile_automount(enabled_str: str) -> dict:
-    enable = enabled_str.lower() in ("on", "true", "1", "yes")
-    st = load_state()
-    st["mobileAutoMount"] = enable
-    save_state(st)
-
-    os.makedirs(os.path.dirname(MOBILE_WATCH_UNIT_PATH), exist_ok=True)
-    script_path = os.path.abspath(__file__)
-    unit_text = (
-        "[Unit]\n"
-        "Description=Ouroborus Phone & USB OTG Auto-Mounter\n"
-        "After=graphical-session.target\n\n"
-        "[Service]\n"
-        f"ExecStart=/usr/bin/python3 -u {script_path} --automount-loop\n"
-        "Restart=always\n"
-        "RestartSec=5s\n\n"
-        "[Install]\n"
-        "WantedBy=graphical-session.target\n"
-    )
-    with open(MOBILE_WATCH_UNIT_PATH, "w", encoding="utf-8") as f:
-        f.write(unit_text)
-
-    if enable:
-        run_cmd(["systemctl", "--user", "daemon-reload"], timeout=4.0)
-        rc, out, err = run_cmd(["systemctl", "--user", "enable", "--now", MOBILE_WATCH_UNIT], timeout=5.0)
-        if rc != 0:
-            raise RuntimeError(err.strip() or out.strip() or "Could not enable auto-mount watcher.")
-    else:
-        run_cmd(["systemctl", "--user", "disable", "--now", MOBILE_WATCH_UNIT], timeout=5.0)
-
-    return {"ok": True, "mobileAutoMount": enable}
-
-
-def automount_once() -> None:
-    st = load_state()
-    if not st.get("mobileAutoMount", True):
-        return
-
-    host = (st.get("mobileHost") or "").strip()
-    proto = (st.get("mobileProto") or "webdav").strip().lower()
-    port = int(st.get("mobilePort") or 8080)
-
-    # Auto-discover online mobile Tailscale peer if host not explicitly pinned
-    if not host:
-        rc_ts, ts_out, _ = run_cmd(["tailscale", "status", "--json"], timeout=3.0)
-        if rc_ts == 0 and ts_out.strip():
-            try:
-                peers = (json.loads(ts_out).get("Peer") or {}).values()
-                for p in peers:
-                    if p.get("Online") and (p.get("OS") or "").lower() in ("android", "ios"):
-                        ips = p.get("TailscaleIPs") or []
-                        host = next((ip for ip in ips if ":" not in ip), "")
-                        if host:
-                            break
-            except Exception:
-                pass
-    if not host:
-        return
-
-    def port_open(h: str, p: int) -> bool:
-        try:
-            with socket.create_connection((h, p), timeout=0.6):
-                return True
-        except OSError:
-            return False
-
-    mounted = is_mobile_mounted()
-    if mounted:
-        if not port_open(host, port):
-            time.sleep(1.5)
-            if not port_open(host, port):
-                unmount_mobile()
-        return
-
-    chosen_proto, chosen_port = proto, port
-    if not port_open(host, chosen_port):
-        found = (probe_mobile_ports(host).get("detected") or [])
-        if not found:
-            return
-        chosen_proto = found[0]["proto"]
-        chosen_port = int(found[0]["port"])
-
-    try:
-        mount_mobile(json.dumps({
-            "host": host,
-            "proto": chosen_proto,
-            "port": chosen_port,
-            "user": st.get("mobileUser", ""),
-            "password": st.get("mobilePass", ""),
-        }))
-        run_cmd([
-            "notify-send", "-a", "Ouroborus Remote",
-            "Phone / USB Virtual Drive Mounted",
-            f"Browse on demand at {MOBILE_MOUNT_DIR} (zero local copy)",
-        ], timeout=2.0)
-    except Exception:
-        pass
-
-
-def automount_loop() -> int:
-    while True:
-        st = load_state()
-        if not st.get("mobileAutoMount", True):
-            return 0
-        try:
-            automount_once()
-        except Exception:
-            pass
-        time.sleep(6.0)
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ouroborus Remote Access manager")
     parser.add_argument("--status", action="store_true")
@@ -780,8 +664,6 @@ def main() -> int:
     parser.add_argument("--mount-mobile", metavar="JSON")
     parser.add_argument("--unmount-mobile", action="store_true")
     parser.add_argument("--receive-taildrop", action="store_true")
-    parser.add_argument("--set-mobile-automount", metavar="ON_OFF")
-    parser.add_argument("--automount-loop", action="store_true")
     args = parser.parse_args()
 
     try:
@@ -821,10 +703,6 @@ def main() -> int:
             print(json.dumps(unmount_mobile()))
         elif args.receive_taildrop:
             print(json.dumps(receive_taildrop()))
-        elif args.set_mobile_automount is not None:
-            print(json.dumps(set_mobile_automount(args.set_mobile_automount)))
-        elif args.automount_loop:
-            return automount_loop()
         else:
             print(json.dumps(status()))
         return 0

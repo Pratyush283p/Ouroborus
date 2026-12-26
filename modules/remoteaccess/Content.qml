@@ -43,7 +43,6 @@ StyledRect {
     readonly property bool headlessActive: Boolean(boot.headlessActive)
     readonly property bool mobileMounted: Boolean(mobile.mounted)
     readonly property string mobileMountDir: mobile.mountDir ?? ""
-    readonly property bool mobileAutoMountOn: Boolean(mobile.autoMount) && Boolean(mobile.watchActive)
 
     signal closeRequested()
 
@@ -864,14 +863,6 @@ StyledRect {
                             enabled: !root.busy
                             onClicked: root.runAction(["--receive-taildrop"], false, Tr.tr("Receiving Taildrop files to ~/Downloads/Taildrop…"))
                         }
-                    }
-
-                    ToggleRow {
-                        title: Tr.tr("Hands-Free Auto-Mount When Phone Server Is On")
-                        desc: Tr.tr("Watches your phone in the background and mounts ~/MobileDrive automatically whenever its WebDAV/SFTP server turns on.")
-                        checked: root.mobileAutoMountOn
-                        enabled: !root.busy
-                        onToggled: nextVal => root.runAction(["--set-mobile-automount", nextVal ? "on" : "off"], false, Tr.tr("Updating mobile auto-mount watcher…"))
                     }
                 }
             }
