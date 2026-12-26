@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import concurrent.futures
 import json
 import os
 import pwd
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -19,6 +21,11 @@ import urllib.request
 HOME = os.path.expanduser("~")
 STATE_DIR = os.path.join(HOME, ".local", "state", "caelestia")
 STATE_FILE = os.path.join(STATE_DIR, "remote-access.json")
+MOBILE_RCLONE_CONF = os.path.join(STATE_DIR, "mobile-rclone.conf")
+MOBILE_MOUNT_DIR = os.path.join(HOME, "MobileDrive")
+TAILDROP_DIR = os.path.join(HOME, "Downloads", "Taildrop")
+GTK_BOOKMARKS = os.path.join(HOME, ".config", "gtk-3.0", "bookmarks")
+MOBILE_UNIT = "ouroborus-mobile-drive"
 BOOT_LOCK_FLAG = os.path.join(STATE_DIR, "remote-boot-lock.flag")
 AUTOLOGIN_CONF = "/etc/sddm.conf.d/20-ouroborus-autologin.conf"
 SUNSHINE_UNIT = "app-dev.lizardbyte.app.Sunshine.service"
@@ -32,6 +39,11 @@ def load_state() -> dict:
         "bootLock": True,
         "headlessFallback": True,
         "prevIdleMode": None,
+        "mobileHost": "",
+        "mobileProto": "webdav",
+        "mobilePort": 8080,
+        "mobileUser": "",
+        "mobilePass": "",
     }
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
@@ -227,6 +239,15 @@ def status() -> dict:
             "headlessFallbackEnabled": bool(st.get("headlessFallback", True)),
             "headlessActive": headless_active,
             "monitors": monitors,
+        },
+        "mobile": {
+            "mounted": is_mobile_mounted(),
+            "mountDir": MOBILE_MOUNT_DIR,
+            "taildropDir": TAILDROP_DIR,
+            "host": st.get("mobileHost", ""),
+            "proto": st.get("mobileProto", "webdav"),
+            "port": int(st.get("mobilePort") or 8080),
+            "user": st.get("mobileUser", ""),
         },
     }
 
@@ -459,6 +480,167 @@ def stream_undo() -> dict:
     return {"ok": True}
 
 
+def is_mobile_mounted() -> bool:
+    rc, _, _ = run_cmd(["findmnt", "-n", MOBILE_MOUNT_DIR], timeout=2.0)
+    return rc == 0 or os.path.ismount(MOBILE_MOUNT_DIR)
+
+
+def update_gtk_bookmark(add: bool) -> None:
+    uri = f"file://{MOBILE_MOUNT_DIR}"
+    entry = f"{uri} MobileDrive (Phone/USB)\n"
+    try:
+        os.makedirs(os.path.dirname(GTK_BOOKMARKS), exist_ok=True)
+        lines: list[str] = []
+        if os.path.exists(GTK_BOOKMARKS):
+            with open(GTK_BOOKMARKS, encoding="utf-8", errors="replace") as f:
+                lines = [ln for ln in f.readlines() if not ln.startswith(uri + " ") and ln.strip() != uri]
+        if add:
+            lines.append(entry)
+        with open(GTK_BOOKMARKS, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+    except OSError:
+        pass
+
+
+def probe_mobile_ports(host: str) -> dict:
+    host = host.strip()
+    if not host:
+        raise RuntimeError("Select a Tailscale device or enter its IP first.")
+    candidates = [
+        (8080, "webdav", "WebDAV (MiXplorer / File Server)"),
+        (8000, "webdav", "WebDAV Alt"),
+        (2222, "sftp", "SFTP (Primitive FTPd / Solid)"),
+        (8022, "sftp", "SFTP (Termux SSH)"),
+        (2121, "ftp", "FTP (WiFi FTP / MiXplorer)"),
+        (445, "smb", "SMB (Owlfiles / File Share)"),
+    ]
+
+    def check_port(item: tuple[int, str, str]) -> dict | None:
+        port, proto, label = item
+        try:
+            with socket.create_connection((host, port), timeout=0.6):
+                return {"port": port, "proto": proto, "label": label}
+        except OSError:
+            return None
+
+    detected: list[dict] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+        for res in pool.map(check_port, candidates):
+            if res:
+                detected.append(res)
+    return {"ok": True, "host": host, "detected": detected}
+
+
+def unmount_mobile() -> dict:
+    if os.path.ismount(MOBILE_MOUNT_DIR) or is_mobile_mounted():
+        rc, _, _ = run_cmd(["fusermount3", "-u", MOBILE_MOUNT_DIR], timeout=4.0)
+        if rc != 0:
+            run_cmd(["umount", "-l", MOBILE_MOUNT_DIR], timeout=4.0)
+    run_cmd(["systemctl", "--user", "stop", f"{MOBILE_UNIT}.service"], timeout=4.0)
+    return {"ok": True, "mounted": False}
+
+
+def mount_mobile(payload_json: str) -> dict:
+    if not shutil.which("rclone"):
+        raise RuntimeError("rclone is not installed.")
+    req = json.loads(payload_json)
+    host = str(req.get("host") or "").strip()
+    proto = str(req.get("proto") or "webdav").strip().lower()
+    port = int(req.get("port") or {"webdav": 8080, "sftp": 2222, "ftp": 2121, "smb": 445}.get(proto, 8080))
+    user = str(req.get("user") or "").strip()
+    password = str(req.get("password") or "")
+
+    if not host:
+        raise RuntimeError("Enter or select your phone's Tailscale IP first.")
+    if proto not in ("webdav", "sftp", "ftp", "smb"):
+        raise RuntimeError(f"Unsupported storage protocol: {proto}")
+
+    st = load_state()
+    if password == "" and user == st.get("mobileUser", "") and host == st.get("mobileHost", ""):
+        password = st.get("mobilePass", "")
+    st["mobileHost"] = host
+    st["mobileProto"] = proto
+    st["mobilePort"] = port
+    st["mobileUser"] = user
+    if password:
+        st["mobilePass"] = password
+    save_state(st)
+
+    unmount_mobile()
+    os.makedirs(MOBILE_MOUNT_DIR, exist_ok=True)
+    os.makedirs(STATE_DIR, exist_ok=True)
+
+    obscured = ""
+    if password:
+        rc_o, out_o, _ = run_cmd(["rclone", "obscure", password], timeout=3.0)
+        if rc_o == 0:
+            obscured = out_o.strip()
+
+    lines = ["[mobile]"]
+    if proto == "webdav":
+        lines += [f"type = webdav", f"url = http://{host}:{port}", "vendor = other"]
+        if user:
+            lines.append(f"user = {user}")
+        if obscured:
+            lines.append(f"pass = {obscured}")
+    elif proto == "sftp":
+        lines += [f"type = sftp", f"host = {host}", f"port = {port}", f"user = {user or 'android'}"]
+        if obscured:
+            lines.append(f"pass = {obscured}")
+    elif proto == "ftp":
+        lines += [f"type = ftp", f"host = {host}", f"port = {port}", f"user = {user or 'anonymous'}"]
+        if obscured:
+            lines.append(f"pass = {obscured}")
+    elif proto == "smb":
+        lines += [f"type = smb", f"host = {host}", f"port = {port}"]
+        if user:
+            lines.append(f"user = {user}")
+        if obscured:
+            lines.append(f"pass = {obscured}")
+
+    with open(MOBILE_RCLONE_CONF, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(MOBILE_RCLONE_CONF, 0o600)
+
+    # Verify the remote server is reachable before bringing up FUSE
+    rc_ls, _, err_ls = run_cmd(
+        ["rclone", "--config", MOBILE_RCLONE_CONF, "lsd", "mobile:", "--contimeout", "3s", "--retries", "1"],
+        timeout=6.0,
+    )
+    if rc_ls != 0:
+        raise RuntimeError(err_ls.strip().splitlines()[-1] if err_ls.strip() else f"Could not reach {proto.upper()} at {host}:{port}.")
+
+    rc_m, out_m, err_m = run_cmd([
+        "systemd-run", "--user",
+        f"--unit={MOBILE_UNIT}",
+        "--description=Ouroborus Mobile & USB OTG Virtual Cloud Drive",
+        "rclone", "--config", MOBILE_RCLONE_CONF,
+        "mount", "mobile:", MOBILE_MOUNT_DIR,
+        "--vfs-cache-mode", "minimal",
+        "--vfs-cache-max-size", "256M",
+        "--vfs-cache-max-age", "2m",
+        "--dir-cache-time", "3s",
+        "--poll-interval", "5s",
+    ], timeout=6.0)
+    if rc_m != 0:
+        raise RuntimeError(err_m.strip() or out_m.strip() or "Failed to start rclone mount service.")
+
+    for _ in range(25):
+        if is_mobile_mounted():
+            update_gtk_bookmark(True)
+            return {"ok": True, "mounted": True, "mountDir": MOBILE_MOUNT_DIR}
+        time.sleep(0.15)
+    raise RuntimeError("Mount timed out waiting for ~/MobileDrive.")
+
+
+def receive_taildrop() -> dict:
+    os.makedirs(TAILDROP_DIR, exist_ok=True)
+    rc, out, err = run_cmd(["tailscale", "file", "get", "--conflict=rename", TAILDROP_DIR], timeout=10.0)
+    if rc != 0:
+        raise RuntimeError(err.strip() or out.strip() or "Could not fetch Taildrop files.")
+    return {"ok": True, "taildropDir": TAILDROP_DIR, "output": out.strip() or "Checked Taildrop inbox."}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ouroborus Remote Access manager")
     parser.add_argument("--status", action="store_true")
@@ -478,6 +660,10 @@ def main() -> int:
     parser.add_argument("--on-session-start", action="store_true")
     parser.add_argument("--stream-prep", nargs="?", const="desktop")
     parser.add_argument("--stream-undo", action="store_true")
+    parser.add_argument("--probe-mobile", metavar="HOST")
+    parser.add_argument("--mount-mobile", metavar="JSON")
+    parser.add_argument("--unmount-mobile", action="store_true")
+    parser.add_argument("--receive-taildrop", action="store_true")
     args = parser.parse_args()
 
     try:
@@ -509,6 +695,14 @@ def main() -> int:
             print(json.dumps(stream_prep(args.stream_prep)))
         elif args.stream_undo:
             print(json.dumps(stream_undo()))
+        elif args.probe_mobile is not None:
+            print(json.dumps(probe_mobile_ports(args.probe_mobile)))
+        elif args.mount_mobile:
+            print(json.dumps(mount_mobile(args.mount_mobile)))
+        elif args.unmount_mobile:
+            print(json.dumps(unmount_mobile()))
+        elif args.receive_taildrop:
+            print(json.dumps(receive_taildrop()))
         else:
             print(json.dumps(status()))
         return 0

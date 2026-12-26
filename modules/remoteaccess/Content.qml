@@ -20,6 +20,10 @@ StyledRect {
     property var tailscale: ({})
     property var sunshine: ({})
     property var boot: ({})
+    property var mobile: ({})
+    property var detectedPorts: []
+    property bool mobileSynced: false
+    property string selectedProto: "webdav"
     property string loginQrUri: ""
     property string loginUrl: ""
     property string selectedPairingId: ""
@@ -29,6 +33,7 @@ StyledRect {
     readonly property bool tsConnected: (tailscale.backendState ?? "") === "Running"
     readonly property string tsIp: tailscale.ip ?? ""
     readonly property string tsHost: tailscale.magicDns || tailscale.hostName || "Akashic-Records"
+    readonly property var tsPeers: tailscale.peers ?? []
     readonly property bool sunRunning: Boolean(sunshine.active)
     readonly property var pairedClients: sunshine.pairedClients ?? []
     readonly property var pendingPairings: sunshine.pendingPairings ?? []
@@ -36,8 +41,32 @@ StyledRect {
     readonly property bool bootLockOn: Boolean(boot.bootLockEnabled)
     readonly property bool headlessFallbackOn: Boolean(boot.headlessFallbackEnabled)
     readonly property bool headlessActive: Boolean(boot.headlessActive)
+    readonly property bool mobileMounted: Boolean(mobile.mounted)
+    readonly property string mobileMountDir: mobile.mountDir ?? ""
 
     signal closeRequested()
+
+    function selectMobileProto(proto: string): void {
+        root.selectedProto = proto;
+        const defaults = { webdav: "8080", sftp: "2222", ftp: "2121", smb: "445" };
+        mobilePortInput.text = defaults[proto] ?? "8080";
+    }
+
+    function submitMountMobile(): void {
+        const host = mobileHostInput.text.trim();
+        if (!host) {
+            root.errorText = Tr.tr("Select a Tailscale device or enter its IP first.");
+            return;
+        }
+        const payload = JSON.stringify({
+            host: host,
+            proto: root.selectedProto,
+            port: parseInt(mobilePortInput.text.trim(), 10) || 8080,
+            user: mobileUserInput.text.trim(),
+            password: mobilePassInput.text
+        });
+        runAction(["--mount-mobile", payload], false, Tr.tr("Mounting phone / USB storage to ~/MobileDrive…"));
+    }
 
     function refresh(): void {
         if (statusProc.running)
@@ -108,6 +137,21 @@ StyledRect {
                     root.tailscale = data.tailscale ?? {};
                     root.sunshine = data.sunshine ?? {};
                     root.boot = data.boot ?? {};
+                    root.mobile = data.mobile ?? {};
+
+                    if (!root.mobileSynced) {
+                        root.mobileSynced = true;
+                        root.selectedProto = root.mobile.proto || "webdav";
+                        mobilePortInput.text = String(root.mobile.port ?? 8080);
+                        mobileUserInput.text = root.mobile.user ?? "";
+                        if (root.mobile.host) {
+                            mobileHostInput.text = root.mobile.host;
+                        } else if (root.tsPeers.length > 0) {
+                            const phone = root.tsPeers.find(p => /android|ios/i.test(p.os ?? "") && p.online) ?? root.tsPeers.find(p => p.online) ?? root.tsPeers[0];
+                            if (phone?.ip)
+                                mobileHostInput.text = phone.ip;
+                        }
+                    }
 
                     if (root.tailscale.authUrl)
                         root.loginUrl = root.tailscale.authUrl;
@@ -176,6 +220,15 @@ StyledRect {
                         if (res.qrDataUri)
                             root.loginQrUri = res.qrDataUri;
                         Quickshell.execDetached(["wl-copy", res.authUrl]);
+                    }
+                    if (Array.isArray(res.detected)) {
+                        root.detectedPorts = res.detected;
+                        if (res.detected.length > 0) {
+                            root.selectedProto = res.detected[0].proto;
+                            mobilePortInput.text = String(res.detected[0].port);
+                        } else {
+                            root.errorText = Tr.tr("No storage server detected on %1. Turn on WebDAV/SFTP in MiXplorer, Owlfiles, or Primitive FTPd on your phone first.").arg(res.host ?? "");
+                        }
                     }
                 } catch (e) {
                 }
@@ -641,6 +694,174 @@ StyledRect {
                             checked: root.headlessFallbackOn
                             disabled: root.busy
                             onClicked: root.runAction(["--set-headless-fallback", checked ? "on" : "off"], false, "")
+                        }
+                    }
+                }
+
+                // Card 4: Phone & USB OTG Pendrive Cloud Drive Bridge
+                SectionCard {
+                    title: Tr.tr("Phone & USB Pendrive Virtual Drive")
+                    icon: "usb"
+                    accent: Colours.palette.m3primary
+                    badgeLabel: root.mobileMounted ? Tr.tr("Mounted · ~/MobileDrive") : Tr.tr("On-Demand Virtual Drive")
+                    badgeBg: root.mobileMounted ? Colours.palette.m3primaryContainer : Colours.tPalette.m3surfaceContainerHighest
+                    badgeFg: root.mobileMounted ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: Tr.tr("Emulates your phone + attached OTG pendrive as a live cloud folder at ~/MobileDrive without transferring files to PC storage. Enable WebDAV/SFTP on your phone (e.g. MiXplorer, Owlfiles, or Primitive FTPd) and mount below.")
+                        font: Tokens.font.body.small
+                        color: Colours.palette.m3onSurfaceVariant
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Flow {
+                        visible: root.tsPeers.length > 0
+                        Layout.fillWidth: true
+                        spacing: Tokens.spacing.small
+
+                        Repeater {
+                            model: root.tsPeers
+
+                            delegate: ActionBtn {
+                                id: peerBtn
+
+                                required property var modelData
+
+                                text: `${modelData.name} (${modelData.ip})`
+                                icon: /android|ios/i.test(modelData.os ?? "") ? "smartphone" : "computer"
+                                primary: mobileHostInput.text.trim() === (modelData.ip ?? "")
+                                onClicked: mobileHostInput.text = peerBtn.modelData.ip ?? ""
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Tokens.spacing.small
+
+                        StyledTextField {
+                            id: mobileHostInput
+
+                            Layout.fillWidth: true
+                            horizontalPadding: Tokens.padding.medium
+                            verticalPadding: Tokens.padding.small
+                            placeholderText: Tr.tr("Phone Tailscale IP (100.x.y.z)")
+                        }
+
+                        ActionBtn {
+                            text: Tr.tr("Scan Phone")
+                            icon: "radar"
+                            enabled: !root.busy && mobileHostInput.text.trim() !== ""
+                            onClicked: root.runAction(["--probe-mobile", mobileHostInput.text.trim()], false, Tr.tr("Probing phone file servers…"))
+                        }
+                    }
+
+                    Flow {
+                        visible: root.detectedPorts.length > 0
+                        Layout.fillWidth: true
+                        spacing: Tokens.spacing.small
+
+                        Repeater {
+                            model: root.detectedPorts
+
+                            delegate: ActionBtn {
+                                id: detBtn
+
+                                required property var modelData
+
+                                text: `${modelData.label} :${modelData.port}`
+                                icon: "check_circle"
+                                primary: root.selectedProto === modelData.proto && mobilePortInput.text.trim() === String(modelData.port)
+                                onClicked: {
+                                    root.selectedProto = detBtn.modelData.proto;
+                                    mobilePortInput.text = String(detBtn.modelData.port);
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Tokens.spacing.small
+
+                        Repeater {
+                            model: ["webdav", "sftp", "ftp", "smb"]
+
+                            delegate: ActionBtn {
+                                id: protoBtn
+
+                                required property string modelData
+
+                                text: modelData.toUpperCase()
+                                primary: root.selectedProto === modelData
+                                onClicked: root.selectMobileProto(protoBtn.modelData)
+                            }
+                        }
+
+                        StyledTextField {
+                            id: mobilePortInput
+
+                            Layout.preferredWidth: 84
+                            horizontalPadding: Tokens.padding.medium
+                            verticalPadding: Tokens.padding.small
+                            placeholderText: Tr.tr("Port")
+                        }
+
+                        StyledTextField {
+                            id: mobileUserInput
+
+                            Layout.fillWidth: true
+                            horizontalPadding: Tokens.padding.medium
+                            verticalPadding: Tokens.padding.small
+                            placeholderText: Tr.tr("User (optional)")
+                        }
+
+                        StyledTextField {
+                            id: mobilePassInput
+
+                            Layout.fillWidth: true
+                            horizontalPadding: Tokens.padding.medium
+                            verticalPadding: Tokens.padding.small
+                            placeholderText: Tr.tr("Password (optional)")
+                            echoMode: TextInput.Password
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Tokens.spacing.small
+
+                        ActionBtn {
+                            visible: !root.mobileMounted
+                            text: Tr.tr("Mount to PC (~/MobileDrive)")
+                            icon: "usb"
+                            primary: true
+                            enabled: !root.busy
+                            onClicked: root.submitMountMobile()
+                        }
+
+                        ActionBtn {
+                            visible: root.mobileMounted
+                            text: Tr.tr("Open ~/MobileDrive")
+                            icon: "folder_open"
+                            primary: true
+                            onClicked: Quickshell.execDetached(["thunar", root.mobileMountDir])
+                        }
+
+                        ActionBtn {
+                            visible: root.mobileMounted
+                            text: Tr.tr("Unmount")
+                            icon: "eject"
+                            enabled: !root.busy
+                            onClicked: root.runAction(["--unmount-mobile"], false, Tr.tr("Unmounting ~/MobileDrive…"))
+                        }
+
+                        ActionBtn {
+                            text: Tr.tr("Receive Taildrop")
+                            icon: "download"
+                            enabled: !root.busy
+                            onClicked: root.runAction(["--receive-taildrop"], false, Tr.tr("Receiving Taildrop files to ~/Downloads/Taildrop…"))
                         }
                     }
                 }
