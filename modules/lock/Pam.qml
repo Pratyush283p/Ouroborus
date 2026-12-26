@@ -127,7 +127,7 @@ Scope {
 
         property string secret: ""
 
-        command: ["gnome-keyring-daemon", "--unlock", "--components=secrets,pkcs11"]
+        command: ["python3", Quickshell.shellPath("scripts/unlock-keyring.py")]
         stdinEnabled: true
 
         onStarted: {
@@ -135,7 +135,6 @@ Scope {
                 write(secret + "\n");
                 secret = "";
             }
-            stdinEnabled = false;
         }
 
         onExited: {
