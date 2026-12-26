@@ -18,6 +18,7 @@ import "modules/notifpopout"
 import "modules/overview"
 import "modules/taskmanager"
 import "modules/osswitcher"
+import "modules/remoteaccess"
 import "modules/polkit"
 import "modules/todopopout"
 import "modules/notepadpopout"
@@ -36,6 +37,7 @@ import qs.modules.bottomtext
 import qs.modules.drawers
 import qs.modules.taskmanager
 import qs.modules.osswitcher
+import qs.modules.remoteaccess
 import qs.modules.lock
 import qs.daemons
 
@@ -83,6 +85,7 @@ ShellRoot {
     Overview {}
     TaskManager {}
     OsSwitcher {}
+    RemoteAccess {}
     TodoPopout {}
     NotepadPopout {}
     AiChatPopout {}

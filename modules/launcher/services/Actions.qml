@@ -131,6 +131,12 @@ Searcher {
                 command: ["autocomplete", "os"]
             },
             {
+                name: "Remote Access",
+                description: "Stream desktop and games from anywhere via Tailscale + Sunshine",
+                icon: "cast_connected",
+                command: ["autocomplete", "remote"]
+            },
+            {
                 name: "Random Wallpaper",
                 description: "Apply a random wallpaper",
                 icon: "shuffle",
@@ -184,6 +190,9 @@ Searcher {
                     list.screenState.launcher = false;
                 } else if (command[1] === "os") {
                     list.screenState.osSwitcher = true;
+                    list.screenState.launcher = false;
+                } else if (command[1] === "remote") {
+                    list.screenState.remoteAccess = true;
                     list.screenState.launcher = false;
                 } else {
                     list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;

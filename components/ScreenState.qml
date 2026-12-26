@@ -14,6 +14,7 @@ PersistentProperties {
     property bool overview
     property bool taskManager
     property bool osSwitcher
+    property bool remoteAccess
 
     // The phone whose storage the sidebar is browsing, empty while its tabs are showing. The file
     // explorer takes the card over rather than having a panel of its own (see

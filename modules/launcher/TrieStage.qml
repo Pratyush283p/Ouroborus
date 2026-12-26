@@ -23,7 +23,7 @@ Item {
     readonly property string actionQuery: commands ? query.slice(prefix.length) : ""
     readonly property string command: actionQuery.split(" ")[0].toLowerCase()
     readonly property string argument: actionQuery.slice(command.length).trim()
-    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme|task|tasks|taskmanager|os|osswitcher|switchos|boot|random)$/.test(command) && actionQuery.includes(" ")
+    readonly property bool expandedCommand: /^(calc|b|ai|gpu|ssh|scheme|variant|lock|locktheme|task|tasks|taskmanager|os|osswitcher|switchos|boot|remote|remoteaccess|sunshine|tailscale|stream|moonlight|random)$/.test(command) && actionQuery.includes(" ")
     readonly property var commandContext: ({ screenState, search: field })
     readonly property var entries: commands ? commandEntries() : Apps.search("").map(adapt)
     property string settledQuery: ""
@@ -135,6 +135,16 @@ Item {
         case "boot":
             return result(Tr.tr("Open OS Switcher"), Tr.tr("Boot once into another OS and return on restart"), () => {
                 screenState.osSwitcher = true;
+                screenState.launcher = false;
+            });
+        case "remote":
+        case "remoteaccess":
+        case "sunshine":
+        case "tailscale":
+        case "stream":
+        case "moonlight":
+            return result(Tr.tr("Open Remote Access"), Tr.tr("Stream desktop and games anywhere via Tailscale + Sunshine"), () => {
+                screenState.remoteAccess = true;
                 screenState.launcher = false;
             });
         case "random":
