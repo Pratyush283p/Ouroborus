@@ -16,6 +16,7 @@ Item {
     id: root
 
     required property MediaSource source
+    property bool paneActive: true
 
     // Funny binding hack to make lyrics update
     readonly property var _: {
@@ -30,7 +31,7 @@ Item {
     readonly property LyricsClock clock: LyricsClock {
         source: root.source
         wordTimed: Lyrics.wordTimed
-        active: root.visible && root.opacity > 0
+        active: root.paneActive && root.visible && root.opacity > 0
     }
 
     readonly property real fadeAmount: 0.1

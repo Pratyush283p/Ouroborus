@@ -27,6 +27,9 @@ Scope {
     property string lockMessage
     property int state
     property string buffer
+    // Kept in memory only for the active PAM check so unlocking the login
+    // screen also unlocks gnome-keyring without ever storing or logging it.
+    property string pendingKeyringSecret
 
     signal flashMsg
 
@@ -88,13 +91,22 @@ Scope {
             if (!responseRequired)
                 return;
 
+            root.pendingKeyringSecret = root.buffer;
             respond(root.buffer);
             root.buffer = "";
         }
 
         onCompleted: res => {
-            if (res === PamResult.Success)
+            const secret = root.pendingKeyringSecret;
+            root.pendingKeyringSecret = "";
+            if (res === PamResult.Success) {
+                if (secret !== "") {
+                    keyringUnlockProc.secret = secret;
+                    keyringUnlockProc.stdinEnabled = true;
+                    keyringUnlockProc.running = true;
+                }
                 return root.lock.unlock();
+            }
 
             root.clearTransientState();
 
@@ -107,6 +119,28 @@ Scope {
 
             root.flashMsg();
             pwdStateReset.restart();
+        }
+    }
+
+    Process {
+        id: keyringUnlockProc
+
+        property string secret: ""
+
+        command: ["gnome-keyring-daemon", "--unlock", "--components=secrets,pkcs11"]
+        stdinEnabled: true
+
+        onStarted: {
+            if (secret !== "") {
+                write(secret + "\n");
+                secret = "";
+            }
+            stdinEnabled = false;
+        }
+
+        onExited: {
+            secret = "";
+            stdinEnabled = true;
         }
     }
 
@@ -157,6 +191,7 @@ Scope {
                 fprint.reset();
                 howdy.reset();
                 root.buffer = "";
+                root.pendingKeyringSecret = "";
                 root.state = Pam.None;
                 root.lockMessage = "";
             }

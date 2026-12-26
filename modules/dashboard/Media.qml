@@ -17,6 +17,7 @@ Item {
     id: root
 
     required property ScreenState screenState
+    property bool tabActive: true
 
     // Whether the tab is controlling the in-shell player instead of an MPRIS player
     property bool useLocal
@@ -120,7 +121,7 @@ Item {
 
     BackgroundShapes {
         anchors.fill: parent
-        playing: root.source.isPlaying
+        playing: root.tabActive && root.source.isPlaying
     }
 
     ColumnLayout {
@@ -198,6 +199,7 @@ Item {
                         Layout.fillHeight: true
                         implicitWidth: Tokens.sizes.dashboard.mediaSectionWidth
                         source: root.source
+                        active: root.tabActive
                     }
 
                     Item {
@@ -324,6 +326,7 @@ Item {
                 Layout.fillHeight: true
                 implicitWidth: Tokens.sizes.dashboard.mediaSectionWidth
                 source: root.source
+                active: root.tabActive
             }
         }
 

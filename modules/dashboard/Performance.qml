@@ -12,6 +12,7 @@ Item {
     id: root
 
     property var screen: null
+    property bool tabActive: true
     implicitWidth: placeholder.active ? Tokens.sizes.dashboard.perfPlaceholderWidth : content.implicitWidth
     implicitHeight: placeholder.active ? placeholder.implicitHeight + Tokens.padding.extraLarge * 2 : content.implicitHeight
 
@@ -81,7 +82,7 @@ Item {
                         accent: Colours.palette.m3primary
 
                         ServiceRef {
-                            service: Cpu
+                            service: root.tabActive ? Cpu : null
                         }
                     }
                 }
@@ -100,7 +101,7 @@ Item {
                         accent: Colours.palette.m3secondary
 
                         ServiceRef {
-                            service: Gpu
+                            service: root.tabActive ? Gpu : null
                         }
                     }
                 }

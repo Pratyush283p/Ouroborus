@@ -12,11 +12,12 @@ Item {
     id: root
 
     required property MediaSource source
+    property bool paneActive: true
 
     readonly property LyricsClock clock: LyricsClock {
         source: root.source
         wordTimed: false
-        active: root.visible && root.opacity > 0
+        active: root.paneActive && root.visible && root.opacity > 0
     }
 
     readonly property int currentIndex: Lyrics.hasLyrics ? Lyrics.indexForTime(clock.position) : -1

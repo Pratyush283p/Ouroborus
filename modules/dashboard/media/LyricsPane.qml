@@ -11,6 +11,7 @@ Item {
     id: root
 
     required property MediaSource source
+    property bool active: true
     property bool singleSentenceMode: false
 
     ColumnLayout {
@@ -55,6 +56,7 @@ Item {
             LyricList {
                 anchors.fill: parent
                 source: root.source
+                paneActive: root.active
                 visible: opacity > 0
                 opacity: root.singleSentenceMode ? 0 : 1
 
@@ -63,11 +65,16 @@ Item {
                 }
             }
 
-            SingleLyricView {
+            Loader {
                 anchors.fill: parent
-                source: root.source
+                active: root.singleSentenceMode || opacity > 0
                 visible: opacity > 0
                 opacity: root.singleSentenceMode ? 1 : 0
+
+                sourceComponent: SingleLyricView {
+                    source: root.source
+                    paneActive: root.active
+                }
 
                 Behavior on opacity {
                     NumberAnimation { duration: 200 }

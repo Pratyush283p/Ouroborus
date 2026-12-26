@@ -58,11 +58,31 @@ Item {
         return allTabs.filter(tab => tab.enabled);
     }
 
+    property bool tabsPrewarmed: false
+    property bool slideSettled: true
     readonly property real nonAnimWidth: dashboardTabs.length > 0 ? view.implicitWidth + viewWrapper.anchors.margins * 2 : 0
     readonly property real nonAnimHeight: dashboardTabs.length > 0 ? tabs.implicitHeight + tabs.anchors.topMargin + view.implicitHeight + viewWrapper.anchors.margins * 2 : 0
 
     implicitWidth: nonAnimWidth
     implicitHeight: nonAnimHeight
+
+    // Prewarm non-current tabs asynchronously shortly after opening so sliding
+    // between tabs never destroys/recreates them mid-animation (all tabs are
+    // still torn down and GC'd when the dashboard closes).
+    Timer {
+        interval: 120
+        running: true
+        onTriggered: root.tabsPrewarmed = true
+    }
+
+    // Hold off heavy tab animations (Media visualiser, drifting shapes, lyrics
+    // clock) until the horizontal slide finishes so the transition stays smooth.
+    Timer {
+        id: slideSettleTimer
+
+        interval: 280
+        onTriggered: root.slideSettled = true
+    }
 
     Tabs {
         id: tabs
@@ -110,6 +130,11 @@ Item {
             contentWidth: row.implicitWidth
             contentHeight: row.implicitHeight
 
+            onCurrentIndexChanged: {
+                root.slideSettled = false;
+                slideSettleTimer.restart();
+            }
+
             onContentXChanged: {
                 if (!moving || !currentItem)
                     return;
@@ -154,25 +179,20 @@ Item {
 
                         required property int index
                         required property var modelData
-                        property real cachedWidth: 0
+                        readonly property bool isCurrent: index === view.currentIndex
+                        property real cachedWidth: modelData.key === "media" ? Tokens.sizes.dashboard.mediaTabWidth : (modelData.key === "weather" ? 960 : 0)
 
                         Layout.alignment: Qt.AlignTop
                         Layout.preferredWidth: active ? -1 : cachedWidth
 
+                        active: isCurrent || root.tabsPrewarmed
+                        asynchronous: !isCurrent
                         sourceComponent: modelData.component
 
                         onLoaded: {
                             if (item && item.implicitWidth > 0)
                                 cachedWidth = item.implicitWidth;
                         }
-
-                        Component.onCompleted: active = Qt.binding(() => {
-                            if (index === view.currentIndex)
-                                return true;
-                            const vx = Math.floor(view.visibleArea.xPosition * view.contentWidth);
-                            const vex = Math.floor(vx + view.visibleArea.widthRatio * view.contentWidth);
-                            return (vx >= x && vx <= x + width) || (vex >= x && vex <= x + width);
-                        })
                     }
                 }
             }
@@ -191,6 +211,7 @@ Item {
 
                 Media {
                     screenState: root.screenState
+                    tabActive: root.screenState.dashboard && root.slideSettled && root.dashboardTabs[view.currentIndex]?.key === "media"
                 }
             }
 
@@ -199,13 +220,16 @@ Item {
 
                 Performance {
                     screen: root.screen
+                    tabActive: root.screenState.dashboard && root.dashboardTabs[view.currentIndex]?.key === "performance"
                 }
             }
 
             Component {
                 id: weatherComponent
 
-                WeatherTab {}
+                WeatherTab {
+                    isCurrent: root.screenState.dashboard && root.dashboardTabs[view.currentIndex]?.key === "weather"
+                }
             }
 
             Component {

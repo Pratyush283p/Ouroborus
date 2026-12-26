@@ -14,6 +14,7 @@ import "weather/smartweather"
 Item {
     id: root
 
+    property bool isCurrent: true
     readonly property bool isDashboardOpen: ShellState.anyDashboardOpen()
     property bool realisticMode: !Weather.legacyWeather
     readonly property var today: Weather.forecast && Weather.forecast.length > 0 ? Weather.forecast[0] : null
@@ -30,7 +31,7 @@ Item {
     SmartWeatherPage {
         anchors.fill: parent
         visible: root.realisticMode
-        running: root.realisticMode && root.isDashboardOpen && root.visible
+        running: root.realisticMode && root.isDashboardOpen && root.isCurrent && root.visible
         cornerRadius: Tokens.rounding.extraLarge
         showArc: true
     }

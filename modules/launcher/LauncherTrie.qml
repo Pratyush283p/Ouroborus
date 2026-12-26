@@ -25,6 +25,9 @@ import qs.modules.launcher.services
 TrieStage {
     id: root
 
+    property var commandScores: ({})
+    property var appScores: ({})
+
     hints: "type to walk the branches    ↑ ↓  choose    ⇥ →  on to the fork    ←  back a fork    ↵  open    ⇧⇥  actions    >  commands    esc  close"
     keyHandler: event => root.navKey(event)
     // The tree regrows once a quick run of letters pauses.
@@ -49,8 +52,10 @@ TrieStage {
     // ── The tree ─────────────────────────────────────────────────────────────
 
     // Built for each opening (the scene is), so the weights are today's.
+    // Snapshotted on open so recording usage on click never rebuilds the tree
+    // and jumps the highlight to the highest-ranked command while closing.
     readonly property var trie: {
-        const scores = root.commands ? Actions.ranking() : Apps.ranking();
+        const scores = root.commands ? root.commandScores : root.appScores;
         return AppTrie.build(root.entries, app => scores[app.id] ?? 1);
     }
 
@@ -127,10 +132,14 @@ TrieStage {
         if (tree)
             relayout(false);
     }
-    Component.onCompleted: rebuild()
+    Component.onCompleted: {
+        commandScores = Actions.ranking();
+        appScores = Apps.ranking();
+        rebuild();
+    }
 
     function rebuild() {
-        if (!trie)
+        if (!trie || !root.screenState.launcher)
             return;
         const w = walked;
         const v = AppTrie.view(trie, w.node, budget);
@@ -247,6 +256,17 @@ TrieStage {
 
     ListModel {
         id: branches
+    }
+
+    Connections {
+        function onLauncherChanged(): void {
+            if (root.screenState.launcher) {
+                root.commandScores = Actions.ranking();
+                root.appScores = Apps.ranking();
+            }
+        }
+
+        target: root.screenState
     }
 
     Timer {

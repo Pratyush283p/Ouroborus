@@ -15,6 +15,7 @@ Item {
     id: root
 
     required property MediaSource source
+    property bool active: true
 
     readonly property real centerX: width / 2
     readonly property real centerY: height / 2
@@ -22,7 +23,7 @@ Item {
     readonly property real maxMagnitude: (implicitWidth - cover.implicitWidth) / 2 - spacing
 
     ServiceRef {
-        service: PowerSaving.pauseVisualisers || !PowerSaving.animations || !root.source.isPlaying ? null : Audio.cava
+        service: !root.active || PowerSaving.pauseVisualisers || !PowerSaving.animations || !root.source.isPlaying ? null : Audio.cava
     }
 
     readonly property int barCount: GlobalConfig.services.visualiserBars
@@ -53,7 +54,7 @@ Item {
         interval: PowerSaving.frameMs
         repeat: true
         triggeredOnStart: true
-        running: root.visible && root.source.isPlaying && !PowerSaving.pauseVisualisers && PowerSaving.animations
+        running: root.active && root.visible && root.source.isPlaying && !PowerSaving.pauseVisualisers && PowerSaving.animations
         onTriggered: {
             root.refreshEdges();
 
@@ -117,7 +118,7 @@ Item {
         anchors.centerIn: parent
         shape.shape: MaterialShape.Cookie9Sided
         source: root.source.coverSource
-        spinning: root.source.isPlaying
+        spinning: root.active && root.source.isPlaying
         implicitWidth: Tokens.sizes.dashboard.mediaCoverArtSize
         implicitHeight: Tokens.sizes.dashboard.mediaCoverArtSize
     }
