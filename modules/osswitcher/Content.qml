@@ -11,7 +11,7 @@ import qs.components.containers
 import qs.components.controls
 import qs.services
 
-StyledRect {
+Rectangle {
     id: root
 
     property bool active
@@ -69,7 +69,6 @@ StyledRect {
         else
             idx = (idx + delta + items.length) % items.length;
         selectedTarget = items[idx];
-        osList.positionViewAtIndex(idx, ListView.Contain);
     }
 
     function executeSwitch(): void {
@@ -108,20 +107,31 @@ StyledRect {
 
             const extCount = root.items.filter(i => i.isExternal && i.canSwitch).length;
             if (extCount > 0)
-                root.statusText = Tr.tr("%1 OS targets (%2 plug-and-play)").arg(root.switchableItems.length).arg(extCount);
+                root.statusText = Tr.tr("%1 boot targets · %2 plug-and-play drive").arg(root.switchableItems.length).arg(extCount);
             else if (root.switchableItems.length > 0)
-                root.statusText = Tr.tr("%1 other OS · %2 stays default").arg(root.switchableItems.length).arg(root.currentOs);
+                root.statusText = Tr.tr("%1 alternate OS · %2 remains default").arg(root.switchableItems.length).arg(root.currentOs);
             else
-                root.statusText = Tr.tr("Plug in a bootable SSD and click Refresh");
+                root.statusText = Tr.tr("Connect a bootable drive and refresh");
         } catch (err) {
             root.errorText = Tr.tr("Failed to parse OS scan output: %1").arg(String(err));
         }
     }
 
-    color: Colours.tPalette.m3surfaceContainer
-    radius: Tokens.rounding.large
-    implicitWidth: Math.min(880, Math.max(700, parent ? parent.width - 56 : 820))
-    implicitHeight: 600
+    function accentFor(item: var): color {
+        if (!item)
+            return Colours.palette.m3primary;
+        const t = `${item.title ?? ""} ${item.subtitle ?? ""}`.toLowerCase();
+        if (item.isCurrent)
+            return Colours.palette.m3primary;
+        if (item.isExternal)
+            return Colours.palette.m3secondary;
+        if (t.includes("windows"))
+            return Colours.palette.m3tertiary;
+        return Colours.palette.m3secondary;
+    }
+
+    color: Colours.palette.m3surfaceContainer
+    clip: true
     focus: active
 
     Keys.onPressed: event => {
@@ -131,10 +141,10 @@ StyledRect {
             else
                 root.closeRequested();
             event.accepted = true;
-        } else if (event.key === Qt.Key_Down || event.key === Qt.Key_J) {
+        } else if (event.key === Qt.Key_Down || event.key === Qt.Key_Right || event.key === Qt.Key_J || event.key === Qt.Key_L) {
             root.moveSelection(1);
             event.accepted = true;
-        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_K) {
+        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Left || event.key === Qt.Key_K || event.key === Qt.Key_H) {
             root.moveSelection(-1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -213,40 +223,42 @@ StyledRect {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Tokens.padding.large
-        spacing: Tokens.spacing.medium
+        anchors.margins: 20
+        spacing: 14
 
+        // Header
         RowLayout {
             Layout.fillWidth: true
-            Layout.rightMargin: 46
-            spacing: Tokens.spacing.medium
+            spacing: 12
 
-            StyledRect {
+            Rectangle {
                 Layout.preferredWidth: 44
                 Layout.minimumWidth: 44
                 Layout.preferredHeight: 44
-                implicitWidth: 44
-                implicitHeight: 44
-                radius: Tokens.rounding.medium
-                color: Colours.palette.m3primaryContainer
+                radius: 12
+                color: Colours.palette.m3tertiaryContainer
 
                 MaterialIcon {
                     anchors.centerIn: parent
                     text: "swap_horiz"
-                    color: Colours.palette.m3onPrimaryContainer
+                    color: Colours.palette.m3onTertiaryContainer
                     fontStyle: Tokens.font.icon.medium
                 }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 spacing: 2
 
                 StyledText {
+                    Layout.fillWidth: true
                     text: Tr.tr("OS Switcher")
-                    font: Tokens.font.title.large
+                    font: Tokens.font.headline.small
                     color: Colours.palette.m3onSurface
+                    elide: Text.ElideRight
                 }
+
                 StyledText {
                     Layout.fillWidth: true
                     text: root.statusText
@@ -256,18 +268,19 @@ StyledRect {
                 }
             }
 
-            StyledRect {
-                Layout.preferredHeight: 34
-                Layout.preferredWidth: defaultRow.implicitWidth + Tokens.padding.medium * 2
-                Layout.minimumWidth: defaultRow.implicitWidth + Tokens.padding.medium * 2
-                radius: Tokens.rounding.full
+            Rectangle {
+                Layout.preferredHeight: 36
+                Layout.preferredWidth: defaultRow.implicitWidth + 24
+                Layout.minimumWidth: defaultRow.implicitWidth + 24
+                radius: 18
                 color: root.isCurrentDefault ? Colours.palette.m3secondaryContainer : Colours.palette.m3errorContainer
+                clip: true
 
                 RowLayout {
                     id: defaultRow
 
                     anchors.centerIn: parent
-                    spacing: Tokens.spacing.extraSmall
+                    spacing: 6
 
                     MaterialIcon {
                         text: root.isCurrentDefault ? "verified_user" : "warning"
@@ -282,20 +295,23 @@ StyledRect {
                 }
             }
 
-            ButtonBase {
-                Layout.preferredWidth: deepRow.implicitWidth + Tokens.padding.medium * 2
-                Layout.minimumWidth: deepRow.implicitWidth + Tokens.padding.medium * 2
-                Layout.preferredHeight: 36
-                implicitWidth: deepRow.implicitWidth + Tokens.padding.medium * 2
-                implicitHeight: 36
-                enabled: !root.scanning && !root.switching
-                onClicked: root.runScan(true)
+            Rectangle {
+                id: deepBtn
+
+                Layout.preferredWidth: deepRow.implicitWidth + 26
+                Layout.minimumWidth: deepRow.implicitWidth + 26
+                Layout.preferredHeight: 40
+                radius: 20
+                color: deepHover.hovered ? Colours.palette.m3surfaceContainerHighest : Colours.palette.m3surfaceContainerHigh
+                border.width: 1
+                border.color: Colours.palette.m3outlineVariant
+                opacity: (!root.scanning && !root.switching) ? 1 : 0.55
 
                 RowLayout {
                     id: deepRow
 
                     anchors.centerIn: parent
-                    spacing: Tokens.spacing.extraSmall
+                    spacing: 6
 
                     MaterialIcon {
                         text: "manage_search"
@@ -304,259 +320,353 @@ StyledRect {
                     }
                     StyledText {
                         text: Tr.tr("Deep Scan")
-                        font: Tokens.font.body.small
+                        font: Tokens.font.label.medium
                         color: Colours.palette.m3onSurface
                     }
                 }
+
+                TapHandler {
+                    enabled: !root.scanning && !root.switching
+                    onTapped: root.runScan(true)
+                }
+
+                HoverHandler {
+                    id: deepHover
+
+                    cursorShape: Qt.PointingHandCursor
+                }
             }
 
-            ButtonBase {
-                Layout.preferredWidth: 38
-                Layout.minimumWidth: 38
-                Layout.preferredHeight: 36
-                implicitWidth: 38
-                implicitHeight: 36
+            IconActionBtn {
+                icon: "refresh"
                 enabled: !root.scanning && !root.switching
                 onClicked: root.runScan(false)
+            }
 
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    text: "refresh"
-                    color: Colours.palette.m3onSurface
-                    fontStyle: Tokens.font.icon.small
-                }
+            IconActionBtn {
+                icon: "close"
+                onClicked: root.closeRequested()
             }
         }
 
-        StyledRect {
+        // Error banner
+        Rectangle {
             visible: root.errorText !== ""
             Layout.fillWidth: true
-            Layout.preferredHeight: errorLbl.implicitHeight + Tokens.padding.small * 2
-            radius: Tokens.rounding.medium
+            Layout.preferredHeight: errorRow.implicitHeight + 16
+            radius: 12
             color: Colours.palette.m3errorContainer
+            clip: true
 
-            StyledText {
-                id: errorLbl
+            RowLayout {
+                id: errorRow
 
                 anchors.fill: parent
-                anchors.margins: Tokens.padding.small
-                text: root.errorText
-                font: Tokens.font.body.small
-                color: Colours.palette.m3onErrorContainer
-                wrapMode: Text.WordWrap
+                anchors.margins: 10
+                spacing: 8
+
+                MaterialIcon {
+                    text: "error"
+                    color: Colours.palette.m3onErrorContainer
+                    fontStyle: Tokens.font.icon.small
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: root.errorText
+                    font: Tokens.font.body.small
+                    color: Colours.palette.m3onErrorContainer
+                    wrapMode: Text.WordWrap
+                }
             }
         }
 
-        StyledRect {
+        // Boot target grid (100% opaque cards, zero overflow)
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: Colours.tPalette.m3surface
-            radius: Tokens.rounding.medium
+            Layout.minimumHeight: 0
             clip: true
 
-            StyledListView {
-                id: osList
-
+            Flickable {
                 anchors.fill: parent
-                anchors.margins: Tokens.padding.small
-                spacing: Tokens.spacing.small
                 clip: true
-                model: root.items
+                contentWidth: width
+                contentHeight: osGrid.implicitHeight + 4
+                boundsBehavior: Flickable.StopAtBounds
 
-                delegate: StyledRect {
-                    id: card
+                GridLayout {
+                    id: osGrid
 
-                    required property var modelData
-                    readonly property bool isSelected: root.selectedTarget?.id === modelData.id
-                    readonly property bool isArmed: root.armedTarget?.id === modelData.id
+                    width: parent.width
+                    columns: width >= 620 ? 2 : 1
+                    columnSpacing: 14
+                    rowSpacing: 14
 
-                    width: osList.width
-                    height: 88
-                    radius: Tokens.rounding.medium
-                    color: isArmed ? Colours.palette.m3primaryContainer : isSelected ? Colours.tPalette.m3surfaceContainerHigh : cardHover.hovered ? Colours.tPalette.m3surfaceContainer : Colours.tPalette.m3surfaceContainerLow
-                    border.width: isSelected || isArmed ? 1 : 0
-                    border.color: isArmed ? Colours.palette.m3primary : Colours.palette.m3outlineVariant
+                    Repeater {
+                        model: root.items
 
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: Tokens.padding.medium
-                        spacing: Tokens.spacing.medium
+                        delegate: Rectangle {
+                            id: card
 
-                        StyledRect {
-                            Layout.preferredWidth: 46
-                            Layout.preferredHeight: 46
-                            radius: Tokens.rounding.medium
-                            color: card.modelData.isCurrent ? Colours.palette.m3secondaryContainer : card.isArmed ? Colours.palette.m3primary : Colours.tPalette.m3surfaceContainerHighest
+                            required property var modelData
+                            readonly property bool isSelected: root.selectedTarget?.id === modelData.id
+                            readonly property bool isArmed: root.armedTarget?.id === modelData.id
+                            readonly property color accent: root.accentFor(modelData)
 
-                            MaterialIcon {
-                                anchors.centerIn: parent
-                                text: card.modelData.icon || "dns"
-                                color: card.modelData.isCurrent ? Colours.palette.m3onSecondaryContainer : card.isArmed ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
-                                fontStyle: Tokens.font.icon.medium
-                            }
-                        }
-
-                        ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 2
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: Math.max(176, cardInner.implicitHeight + 32)
+                            radius: 16
+                            color: isArmed
+                                ? Colours.palette.m3primaryContainer
+                                : (isSelected || cardHover.hovered)
+                                    ? Colours.palette.m3surfaceContainerHigh
+                                    : Colours.palette.m3surfaceContainerLow
+                            border.width: isArmed ? 2 : (isSelected ? 1.5 : 1)
+                            border.color: isArmed ? accent : (isSelected ? accent : Colours.palette.m3outlineVariant)
+                            clip: true
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: Tokens.spacing.small
+                            ColumnLayout {
+                                id: cardInner
 
-                                StyledText {
-                                    text: card.modelData.title ?? ""
-                                    font: Tokens.font.title.medium
-                                    color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
-                                    elide: Text.ElideRight
+                                anchors.fill: parent
+                                anchors.margins: 16
+                                spacing: 10
+
+                                // Top row: emblem + badges
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 44
+                                        Layout.minimumWidth: 44
+                                        Layout.preferredHeight: 44
+                                        radius: 12
+                                        color: card.isArmed ? card.accent : Colours.palette.m3surfaceContainerHighest
+
+                                        MaterialIcon {
+                                            anchors.centerIn: parent
+                                            text: card.modelData.icon || "dns"
+                                            color: card.isArmed ? Colours.palette.m3onPrimary : card.accent
+                                            fontStyle: Tokens.font.icon.medium
+                                        }
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                    }
+
+                                    RowLayout {
+                                        Layout.maximumWidth: Math.max(80, card.width - 90)
+                                        spacing: 6
+
+                                        BadgeChip {
+                                            visible: Boolean(card.modelData.isCurrent)
+                                            label: card.modelData.isDefault ? Tr.tr("DEFAULT") : Tr.tr("CURRENT")
+                                            bg: card.accent
+                                            fg: Colours.palette.m3onPrimary
+                                        }
+
+                                        BadgeChip {
+                                            visible: Boolean(card.modelData.isExternal)
+                                            label: Tr.tr("USB · %1").arg(card.modelData.transport || "EXT")
+                                            bg: Colours.palette.m3secondaryContainer
+                                            fg: Colours.palette.m3onSecondaryContainer
+                                        }
+
+                                        BadgeChip {
+                                            visible: Boolean(card.modelData.sourceLabel)
+                                            label: card.modelData.sourceLabel ?? ""
+                                            bg: Colours.palette.m3surfaceContainerHighest
+                                            fg: Colours.palette.m3onSurfaceVariant
+                                        }
+                                    }
                                 }
 
-                                BadgeChip {
-                                    visible: Boolean(card.modelData.isCurrent)
-                                    label: card.modelData.isDefault ? Tr.tr("Current · Default") : Tr.tr("Current")
-                                    bg: Colours.palette.m3primary
-                                    fg: Colours.palette.m3onPrimary
+                                // Title & subtitle
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 2
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        text: card.modelData.title ?? ""
+                                        font: Tokens.font.title.large
+                                        color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                                        elide: Text.ElideRight
+                                    }
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        text: card.modelData.subtitle ?? ""
+                                        font: Tokens.font.body.small
+                                        color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
+                                        elide: Text.ElideRight
+                                    }
                                 }
 
-                                BadgeChip {
-                                    visible: Boolean(card.modelData.isExternal)
-                                    label: Tr.tr("Plug & Play · %1").arg(card.modelData.transport || "USB")
-                                    bg: Colours.palette.m3tertiaryContainer
-                                    fg: Colours.palette.m3onTertiaryContainer
+                                Item {
+                                    Layout.fillHeight: true
                                 }
 
-                                BadgeChip {
-                                    visible: Boolean(card.modelData.sourceLabel)
-                                    label: card.modelData.sourceLabel ?? ""
-                                    bg: Colours.tPalette.m3surfaceContainerHighest
-                                    fg: Colours.palette.m3onSurfaceVariant
+                                // Bottom row: device path + action pill
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+
+                                    StyledText {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        visible: Boolean(card.modelData.details)
+                                        text: card.modelData.details ?? ""
+                                        font: Tokens.font.mono.small
+                                        color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
+                                        elide: Text.ElideMiddle
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                        visible: !card.modelData.details
+                                    }
+
+                                    Rectangle {
+                                        visible: Boolean(card.modelData.canSwitch)
+                                        Layout.preferredHeight: 32
+                                        Layout.preferredWidth: actionRow.implicitWidth + 24
+                                        Layout.minimumWidth: actionRow.implicitWidth + 24
+                                        radius: 16
+                                        color: card.isArmed ? card.accent : Colours.palette.m3surfaceContainerHighest
+
+                                        RowLayout {
+                                            id: actionRow
+
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            MaterialIcon {
+                                                text: card.isArmed ? "check" : "arrow_forward"
+                                                color: card.isArmed ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                                                fontStyle: Tokens.font.icon.small
+                                            }
+                                            StyledText {
+                                                text: card.isArmed ? Tr.tr("Armed") : Tr.tr("Boot Once")
+                                                font: Tokens.font.label.medium
+                                                color: card.isArmed ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                                            }
+                                        }
+
+                                        TapHandler {
+                                            enabled: !root.switching
+                                            onTapped: root.armTarget(card.modelData)
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: !card.modelData.canSwitch
+                                        Layout.preferredHeight: 28
+                                        Layout.preferredWidth: activeLbl.implicitWidth + 22
+                                        Layout.minimumWidth: activeLbl.implicitWidth + 22
+                                        radius: 14
+                                        color: Colours.palette.m3surfaceContainerHighest
+
+                                        StyledText {
+                                            id: activeLbl
+
+                                            anchors.centerIn: parent
+                                            text: Tr.tr("Running Now")
+                                            font: Tokens.font.label.small
+                                            color: Colours.palette.m3onSurfaceVariant
+                                        }
+                                    }
                                 }
                             }
 
-                            StyledText {
-                                Layout.fillWidth: true
-                                text: card.modelData.subtitle ?? ""
-                                font: Tokens.font.body.small
-                                color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
-                                elide: Text.ElideRight
+                            TapHandler {
+                                onTapped: {
+                                    root.selectedTarget = card.modelData;
+                                    if (card.modelData.canSwitch)
+                                        root.armTarget(card.modelData);
+                                    else
+                                        root.armedTarget = null;
+                                }
                             }
 
-                            StyledText {
-                                Layout.fillWidth: true
-                                visible: Boolean(card.modelData.details)
-                                text: card.modelData.details ?? ""
-                                font: Tokens.font.mono.small
-                                color: card.isArmed ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3outline
-                                elide: Text.ElideRight
+                            HoverHandler {
+                                id: cardHover
+
+                                cursorShape: Qt.PointingHandCursor
                             }
                         }
-
-                        ButtonBase {
-                            visible: Boolean(card.modelData.canSwitch)
-                            Layout.preferredWidth: switchLbl.implicitWidth + Tokens.padding.large * 2
-                            Layout.minimumWidth: switchLbl.implicitWidth + Tokens.padding.large * 2
-                            Layout.preferredHeight: 36
-                            implicitWidth: switchLbl.implicitWidth + Tokens.padding.large * 2
-                            implicitHeight: 36
-                            enabled: !root.switching
-                            onClicked: root.armTarget(card.modelData)
-
-                            StyledText {
-                                id: switchLbl
-
-                                anchors.centerIn: parent
-                                text: card.isArmed ? Tr.tr("Selected") : Tr.tr("Boot Once →")
-                                font: Tokens.font.label.medium
-                                color: Colours.palette.m3onSurface
-                            }
-                        }
-
-                        StyledRect {
-                            visible: !card.modelData.canSwitch
-                            Layout.preferredWidth: runningLbl.implicitWidth + Tokens.padding.large * 2
-                            Layout.minimumWidth: runningLbl.implicitWidth + Tokens.padding.large * 2
-                            Layout.preferredHeight: 32
-                            radius: Tokens.rounding.full
-                            color: Colours.tPalette.m3surfaceContainerHighest
-
-                            StyledText {
-                                id: runningLbl
-
-                                anchors.centerIn: parent
-                                text: Tr.tr("Active")
-                                font: Tokens.font.label.small
-                                color: Colours.palette.m3onSurfaceVariant
-                            }
-                        }
-                    }
-
-                    TapHandler {
-                        onTapped: {
-                            root.selectedTarget = card.modelData;
-                            if (card.modelData.canSwitch)
-                                root.armTarget(card.modelData);
-                            else
-                                root.armedTarget = null;
-                        }
-                    }
-
-                    HoverHandler {
-                        id: cardHover
                     }
                 }
             }
         }
 
-        StyledRect {
+        // Bottom confirmation bar (100% opaque)
+        Rectangle {
             visible: root.armedTarget !== null
             Layout.fillWidth: true
-            Layout.preferredHeight: confirmRow.implicitHeight + Tokens.padding.medium * 2
-            radius: Tokens.rounding.medium
-            color: Colours.palette.m3secondaryContainer
+            Layout.preferredHeight: 68
+            radius: 16
+            color: Colours.palette.m3primaryContainer
+            border.width: 1
+            border.color: Colours.palette.m3primary
+            clip: true
 
             RowLayout {
-                id: confirmRow
-
                 anchors.fill: parent
-                anchors.margins: Tokens.padding.medium
-                spacing: Tokens.spacing.medium
+                anchors.leftMargin: 16
+                anchors.rightMargin: 14
+                spacing: 12
 
-                MaterialIcon {
-                    text: "restart_alt"
-                    color: Colours.palette.m3onSecondaryContainer
-                    fontStyle: Tokens.font.icon.medium
+                Rectangle {
+                    Layout.preferredWidth: 38
+                    Layout.minimumWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 19
+                    color: Colours.palette.m3surfaceContainerHigh
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        text: "restart_alt"
+                        color: Colours.palette.m3primary
+                        fontStyle: Tokens.font.icon.small
+                    }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 2
+                    Layout.minimumWidth: 0
+                    spacing: 1
 
                     StyledText {
                         Layout.fillWidth: true
-                        text: Tr.tr("Shut down %1 and boot %2 once?").arg(root.currentOs).arg(root.armedTarget?.title ?? "")
-                        font: Tokens.font.body.builders.medium.weight(Font.Medium).build()
-                        color: Colours.palette.m3onSecondaryContainer
+                        text: Tr.tr("Reboot into %1 once?").arg(root.armedTarget?.title ?? "")
+                        font: Tokens.font.title.medium
+                        color: Colours.palette.m3onPrimaryContainer
                         elide: Text.ElideRight
                     }
                     StyledText {
                         Layout.fillWidth: true
-                        text: root.armedTarget?.kind === "esp"
-                            ? Tr.tr("Creates a non-default one-shot UEFI boot entry for this drive. Restarting later returns automatically to %1.").arg(root.currentOs)
-                            : Tr.tr("All Linux processes stop cleanly (0 resource usage). Restarting later returns automatically to %1.").arg(root.currentOs)
+                        text: Tr.tr("One-shot UEFI boot · restarting returns to %1 automatically").arg(root.currentOs)
                         font: Tokens.font.body.small
-                        color: Colours.palette.m3onSecondaryContainer
-                        wrapMode: Text.WordWrap
+                        color: Colours.palette.m3onPrimaryContainer
+                        elide: Text.ElideRight
                     }
                 }
 
-                ButtonBase {
+                Rectangle {
                     Layout.preferredWidth: 84
                     Layout.minimumWidth: 84
                     Layout.preferredHeight: 38
-                    implicitWidth: 84
-                    implicitHeight: 38
-                    enabled: !root.switching
-                    onClicked: root.armedTarget = null
+                    radius: 19
+                    color: Colours.palette.m3surfaceContainerHigh
+                    border.width: 1
+                    border.color: Colours.palette.m3outlineVariant
 
                     StyledText {
                         anchors.centerIn: parent
@@ -564,21 +674,30 @@ StyledRect {
                         font: Tokens.font.label.large
                         color: Colours.palette.m3onSurface
                     }
+
+                    TapHandler {
+                        enabled: !root.switching
+                        onTapped: root.armedTarget = null
+                    }
+
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
                 }
 
-                StyledRect {
-                    Layout.preferredWidth: rebootRow.implicitWidth + Tokens.padding.large * 2
-                    Layout.minimumWidth: rebootRow.implicitWidth + Tokens.padding.large * 2
+                Rectangle {
+                    Layout.preferredWidth: rebootRow.implicitWidth + 32
+                    Layout.minimumWidth: rebootRow.implicitWidth + 32
                     Layout.preferredHeight: 38
-                    radius: Tokens.rounding.full
+                    radius: 19
                     color: Colours.palette.m3primary
-                    opacity: root.switching ? 0.6 : 1
+                    opacity: root.switching ? 0.65 : 1
 
                     RowLayout {
                         id: rebootRow
 
                         anchors.centerIn: parent
-                        spacing: Tokens.spacing.extraSmall
+                        spacing: 6
 
                         MaterialIcon {
                             text: "power_settings_new"
@@ -596,55 +715,127 @@ StyledRect {
                         enabled: !root.switching
                         onTapped: root.executeSwitch()
                     }
+
+                    HoverHandler {
+                        cursorShape: Qt.PointingHandCursor
+                    }
                 }
             }
         }
 
-        StyledText {
+        // Subtle hint bar when idle
+        Rectangle {
             visible: root.armedTarget === null
             Layout.fillWidth: true
-            text: Tr.tr("Uses UEFI BootNext and Limine default protection so %1 stays your default on every normal boot and restart. Plug in any bootable SSD and click Refresh or Deep Scan.").arg(root.currentOs)
-            font: Tokens.font.body.small
-            color: Colours.palette.m3onSurfaceVariant
-            wrapMode: Text.WordWrap
+            Layout.preferredHeight: 44
+            radius: 22
+            color: Colours.palette.m3surfaceContainerLow
+            border.width: 1
+            border.color: Colours.palette.m3outlineVariant
+            clip: true
+
+            RowLayout {
+                anchors.centerIn: parent
+                spacing: 20
+
+                HintChip { key: "↑↓←→"; label: Tr.tr("Navigate") }
+                HintChip { key: "Enter"; label: Tr.tr("Boot once") }
+                HintChip { key: "F5"; label: Tr.tr("Refresh") }
+                HintChip { key: "Esc"; label: Tr.tr("Close") }
+            }
         }
     }
 
-    ButtonBase {
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: Tokens.padding.large
-        anchors.rightMargin: Tokens.padding.large
-        z: 1
-        implicitWidth: 40
-        implicitHeight: 36
-        onClicked: root.closeRequested()
+    component IconActionBtn: Rectangle {
+        id: iconBtn
+
+        required property string icon
+
+        signal clicked()
+
+        Layout.preferredWidth: 40
+        Layout.minimumWidth: 40
+        Layout.preferredHeight: 40
+        radius: 20
+        color: iconHover.hovered ? Colours.palette.m3surfaceContainerHighest : Colours.palette.m3surfaceContainerHigh
+        border.width: 1
+        border.color: Colours.palette.m3outlineVariant
 
         MaterialIcon {
             anchors.centerIn: parent
-            text: "close"
+            text: iconBtn.icon
             color: Colours.palette.m3onSurface
             fontStyle: Tokens.font.icon.small
         }
+
+        TapHandler {
+            onTapped: iconBtn.clicked()
+        }
+
+        HoverHandler {
+            id: iconHover
+
+            cursorShape: Qt.PointingHandCursor
+        }
     }
 
-    component BadgeChip: StyledRect {
+    component BadgeChip: Rectangle {
+        id: chip
+
         required property string label
         required property color bg
         required property color fg
 
         Layout.preferredHeight: 22
-        Layout.preferredWidth: chipText.implicitWidth + Tokens.padding.small * 2
-        radius: Tokens.rounding.full
-        color: bg
+        Layout.preferredWidth: Math.min(130, chipText.implicitWidth + 16)
+        Layout.maximumWidth: 130
+        radius: 11
+        color: chip.bg
+        clip: true
 
         StyledText {
             id: chipText
 
-            anchors.centerIn: parent
-            text: parent.label
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+            text: chip.label
             font: Tokens.font.label.small
-            color: parent.fg
+            color: chip.fg
+            elide: Text.ElideRight
+        }
+    }
+
+    component HintChip: RowLayout {
+        id: hint
+
+        required property string key
+        required property string label
+
+        spacing: 6
+
+        Rectangle {
+            Layout.preferredHeight: 22
+            Layout.preferredWidth: keyText.implicitWidth + 12
+            radius: 6
+            color: Colours.palette.m3surfaceContainerHighest
+
+            StyledText {
+                id: keyText
+
+                anchors.centerIn: parent
+                text: hint.key
+                font: Tokens.font.mono.small
+                color: Colours.palette.m3onSurface
+            }
+        }
+
+        StyledText {
+            text: hint.label
+            font: Tokens.font.body.small
+            color: Colours.palette.m3onSurfaceVariant
         }
     }
 }

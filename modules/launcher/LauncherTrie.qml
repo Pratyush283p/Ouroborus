@@ -27,6 +27,9 @@ TrieStage {
 
     property var commandScores: ({})
     property var appScores: ({})
+    property real seedPop: 0
+    property real seedRipple: 0
+    property bool initialOpen: true
 
     hints: "type to walk the branches    ↑ ↓  choose    ⇥ →  on to the fork    ←  back a fork    ↵  open    ⇧⇥  actions    >  commands    esc  close"
     keyHandler: event => root.navKey(event)
@@ -136,6 +139,13 @@ TrieStage {
         commandScores = Actions.ranking();
         appScores = Apps.ranking();
         rebuild();
+        if (PowerSaving.animations) {
+            seedIntro.start();
+        } else {
+            seedPop = 1;
+            seedRipple = 1;
+            initialOpen = false;
+        }
     }
 
     function rebuild() {
@@ -263,10 +273,54 @@ TrieStage {
             if (root.screenState.launcher) {
                 root.commandScores = Actions.ranking();
                 root.appScores = Apps.ranking();
+                root.initialOpen = true;
+                if (PowerSaving.animations) {
+                    seedIntro.restart();
+                } else {
+                    root.seedPop = 1;
+                    root.seedRipple = 1;
+                    root.initialOpen = false;
+                }
             }
         }
 
         target: root.screenState
+    }
+
+    ParallelAnimation {
+        id: seedIntro
+
+        onStarted: {
+            root.seedPop = 0;
+            root.seedRipple = 0;
+        }
+
+        NumberAnimation {
+            target: root
+            property: "seedPop"
+            from: 0
+            to: 1
+            duration: 210
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.5
+        }
+
+        SequentialAnimation {
+            PauseAnimation {
+                duration: 60
+            }
+            NumberAnimation {
+                target: root
+                property: "seedRipple"
+                from: 0
+                to: 1
+                duration: 420
+                easing.type: Easing.OutCubic
+            }
+            ScriptAction {
+                script: root.initialOpen = false
+            }
+        }
     }
 
     Timer {
@@ -396,11 +450,7 @@ TrieStage {
         id: grove
 
         anchors.fill: parent
-        // In from the left edge.
-        transform: Translate {
-            x: -(1 - root.shown) * 160
-        }
-        opacity: root.shown
+        opacity: 1
 
         // The trunk: the letters walked, then any past the tree's end,
         // dead and drooping.
@@ -446,17 +496,35 @@ TrieStage {
             }
         }
 
+        // Expanding ripple when the seed ball appears.
+        Rectangle {
+            x: root.seedX - width / 2
+            y: root.cy - height / 2
+            width: 26 + root.seedRipple * 62
+            height: width
+            radius: root.branchStyle === "organic" || root.branchStyle === "constellation" ? width / 2 : root.branchStyle === "circuit" ? 4 : 0
+            rotation: root.branchStyle === "circuit" ? 45 : 0
+            color: "transparent"
+            border.width: 2
+            border.color: root.accent
+            opacity: root.seedRipple > 0 && root.seedRipple < 1 ? (1 - root.seedRipple) * 0.55 : 0
+            antialiasing: true
+        }
+
         // The seed.
         Rectangle {
             x: root.seedX - 13
             y: root.cy - 13
             width: 26
             height: 26
+            scale: Math.max(0.01, root.seedPop)
+            opacity: Math.min(1, root.seedPop * 1.8)
             radius: root.branchStyle === "organic" || root.branchStyle === "constellation" ? 13 : root.branchStyle === "circuit" ? 3 : 0
             rotation: root.branchStyle === "circuit" ? 45 : 0
             color: Qt.alpha(root.accent, 0.22)
             border.width: 2
             border.color: root.accent
+            antialiasing: true
 
             MouseArea {
                 anchors.fill: parent

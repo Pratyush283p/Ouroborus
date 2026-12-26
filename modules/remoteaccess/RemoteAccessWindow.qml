@@ -2,36 +2,29 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Wayland
+import Caelestia.Config
+import Caelestia.I18n
 import qs.components
-import qs.components.containers
 import qs.services
 
-StyledWindow {
+FloatingWindow {
     id: root
 
+    required property ShellScreen screen
     readonly property ScreenState screenState: ShellState.forScreen(screen)
     readonly property bool open: screenState?.remoteAccess ?? false
-    readonly property bool holdFocusForAuth: content.authBusy || NotchIsland.authActive
 
-    name: "remote-access"
+    title: Tr.tr("Ouroborus Remote Access")
     visible: open
-    implicitWidth: screen.width
-    implicitHeight: screen.height
-    WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    color: Colours.palette.m3surfaceContainer
+    surfaceFormat.opaque: true
+    implicitWidth: 1020
+    implicitHeight: 680
+    minimumSize.width: 820
+    minimumSize.height: 560
 
-    anchors.top: true
-    anchors.bottom: true
-    anchors.left: true
-    anchors.right: true
-
-    onHoldFocusForAuthChanged: {
-        if (!holdFocusForAuth && open)
-            content.forceActiveFocus();
-    }
+    contentItem.Config.screen: screen.name
+    contentItem.Tokens.screen: screen.name
 
     onOpenChanged: {
         if (!open || !screenState)
@@ -42,33 +35,15 @@ StyledWindow {
         screenState.sidebar = false;
     }
 
-    HyprlandFocusGrab {
-        active: root.open && !root.holdFocusForAuth
-        windows: [root]
-        onCleared: {
-            if (root.screenState && !root.holdFocusForAuth)
-                root.screenState.remoteAccess = false;
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0.015, 0.012, 0.02, 0.56)
-
-        TapHandler {
-            onTapped: {
-                if (root.screenState)
-                    root.screenState.remoteAccess = false;
-            }
-        }
+    onVisibleChanged: {
+        if (!visible && root.screenState && root.screenState.remoteAccess)
+            root.screenState.remoteAccess = false;
     }
 
     Content {
         id: content
 
-        anchors.centerIn: parent
-        width: Math.min(920, parent.width - 56)
-        height: Math.min(680, parent.height - 56)
+        anchors.fill: parent
         active: root.open
         onCloseRequested: {
             if (root.screenState)

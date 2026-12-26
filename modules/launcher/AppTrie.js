@@ -392,3 +392,88 @@ function branch(style, x0, y0, x1, y1) {
     const k = Math.min(dx * 0.55, 120);
     return "M " + f(x0) + " " + f(y0) + " C " + f(x0 + k) + " " + f(y0) + " " + f(x1 - k) + " " + f(y1) + " " + f(x1) + " " + f(y1);
 }
+
+// Polyline points for non-cubic branch styles so partial growth walks the
+// exact same corners as branch().
+function _polyPoints(style, x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    if (style === "constellation" || Math.abs(dy) < 0.5)
+        return [[x0, y0], [x1, y1]];
+    if (style === "chart") {
+        const xm = x0 + Math.min(28, dx * 0.4);
+        return [[x0, y0], [xm, y0], [xm, y1], [x1, y1]];
+    }
+    const xm = x0 + Math.min(34, dx * 0.4);
+    const c = Math.min(10, Math.abs(dy) / 2, dx / 5);
+    const s = Math.sign(dy);
+    return [[x0, y0], [xm - c, y0], [xm, y0 + s * c], [xm, y1 - s * c], [xm + c, y1], [x1, y1]];
+}
+
+// De Casteljau split of the organic cubic Bezier (or polyline prefix) at
+// progress t in [0, 1]. Returns { path, tipX, tipY } so roots grow along
+// their true curve and can show a glowing tip at the exact frontier.
+function branchPartial(style, x0, y0, x1, y1, t) {
+    const f = v => Math.round(v * 10) / 10;
+    const u = Math.max(0, Math.min(1, t));
+    if (u <= 0)
+        return { path: "", tipX: x0, tipY: y0 };
+    if (u >= 1)
+        return { path: branch(style, x0, y0, x1, y1), tipX: x1, tipY: y1 };
+
+    const dy = y1 - y0;
+    if (style !== "organic" || Math.abs(dy) < 0.5) {
+        const pts = _polyPoints(style, x0, y0, x1, y1);
+        let total = 0;
+        const segs = [];
+        for (let i = 1; i < pts.length; i++) {
+            const len = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+            segs.push(len);
+            total += len;
+        }
+        let target = total * u;
+        let d = "M " + f(pts[0][0]) + " " + f(pts[0][1]);
+        let tipX = pts[0][0];
+        let tipY = pts[0][1];
+        for (let i = 0; i < segs.length; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const len = segs[i];
+            if (target >= len || len <= 0.001) {
+                d += " L " + f(b[0]) + " " + f(b[1]);
+                tipX = b[0];
+                tipY = b[1];
+                target -= len;
+            } else {
+                const r = target / len;
+                tipX = a[0] + (b[0] - a[0]) * r;
+                tipY = a[1] + (b[1] - a[1]) * r;
+                d += " L " + f(tipX) + " " + f(tipY);
+                break;
+            }
+        }
+        return { path: d, tipX: tipX, tipY: tipY };
+    }
+
+    const dx = x1 - x0;
+    const k = Math.min(dx * 0.55, 120);
+    const p0x = x0, p0y = y0;
+    const p1x = x0 + k, p1y = y0;
+    const p2x = x1 - k, p2y = y1;
+    const p3x = x1, p3y = y1;
+
+    const q0x = p0x + (p1x - p0x) * u, q0y = p0y + (p1y - p0y) * u;
+    const q1x = p1x + (p2x - p1x) * u, q1y = p1y + (p2y - p1y) * u;
+    const q2x = p2x + (p3x - p2x) * u, q2y = p2y + (p3y - p2y) * u;
+
+    const r0x = q0x + (q1x - q0x) * u, r0y = q0y + (q1y - q0y) * u;
+    const r1x = q1x + (q2x - q1x) * u, r1y = q1y + (q2y - q1y) * u;
+
+    const sx = r0x + (r1x - r0x) * u, sy = r0y + (r1y - r0y) * u;
+
+    return {
+        path: "M " + f(p0x) + " " + f(p0y) + " C " + f(q0x) + " " + f(q0y) + " " + f(r0x) + " " + f(r0y) + " " + f(sx) + " " + f(sy),
+        tipX: sx,
+        tipY: sy
+    };
+}

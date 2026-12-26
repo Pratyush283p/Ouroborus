@@ -2,30 +2,29 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Wayland
+import Caelestia.Config
+import Caelestia.I18n
 import qs.components
-import qs.components.containers
 import qs.services
 
-StyledWindow {
+FloatingWindow {
     id: root
 
+    required property ShellScreen screen
     readonly property ScreenState screenState: ShellState.forScreen(screen)
     readonly property bool open: screenState?.taskManager ?? false
 
-    name: "task-manager"
+    title: Tr.tr("Ouroborus Task Manager")
     visible: open
-    implicitWidth: screen.width
-    implicitHeight: screen.height
-    WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    color: Colours.palette.m3surfaceContainer
+    surfaceFormat.opaque: true
+    implicitWidth: 1120
+    implicitHeight: 680
+    minimumSize.width: 900
+    minimumSize.height: 540
 
-    anchors.top: true
-    anchors.bottom: true
-    anchors.left: true
-    anchors.right: true
+    contentItem.Config.screen: screen.name
+    contentItem.Tokens.screen: screen.name
 
     onOpenChanged: {
         if (!open || !screenState)
@@ -36,31 +35,17 @@ StyledWindow {
         screenState.sidebar = false;
     }
 
-    HyprlandFocusGrab {
-        active: root.open
-        windows: [root]
-        onCleared: {
-            if (root.screenState)
-                root.screenState.taskManager = false;
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Qt.rgba(0.015, 0.012, 0.02, 0.56)
-
-        TapHandler {
-            onTapped: root.screenState.taskManager = false
-        }
+    onVisibleChanged: {
+        if (!visible && root.screenState && root.screenState.taskManager)
+            root.screenState.taskManager = false;
     }
 
     Content {
-        id: content
-
-        anchors.centerIn: parent
-        width: Math.min(1080, parent.width - 56)
-        height: Math.min(620, parent.height - 56)
+        anchors.fill: parent
         active: root.open
-        onCloseRequested: root.screenState.taskManager = false
+        onCloseRequested: {
+            if (root.screenState)
+                root.screenState.taskManager = false;
+        }
     }
 }

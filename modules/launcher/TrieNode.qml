@@ -50,6 +50,45 @@ Item {
     property real apx: px
     property real apy: py
 
+    // 0 → 1 as the branch grows out of its parent, then what's at its end
+    // opens. Each root gets its own deterministic timing so lines arrive and
+    // reveal their apps independently rather than in lockstep.
+    property real grow: 0
+    property real bloom: 0
+    property real life: gone ? 0 : 1
+
+    readonly property real droop: (1 - life) * 16
+    // Deterministic pseudo-random [0, 1) per branch key.
+    readonly property real seedHash: {
+        let h = 2166136261;
+        for (let i = 0; i < nkey.length; i++) {
+            h ^= nkey.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return ((h >>> 0) % 1000) / 1000;
+    }
+    readonly property real seedHash2: {
+        let h = 5381;
+        for (let i = nkey.length - 1; i >= 0; i--)
+            h = Math.imul(h, 33) ^ nkey.charCodeAt(i);
+        return ((h >>> 0) % 1000) / 1000;
+    }
+    readonly property real branchLength: Math.hypot(nx - px, ny - py)
+    readonly property int rootDelay: (scene.initialOpen ? 150 : 0) + Math.min(4, Math.max(0, depth - 1)) * 65 + Math.round(seedHash * (scene.initialOpen ? 230 : 75))
+    readonly property int rootDuration: Math.round(Math.min(540, Math.max(170, branchLength * 1.15)) * (0.72 + seedHash2 * 0.62))
+    readonly property var branchGeom: {
+        const pad = 12;
+        const x0 = Math.min(node.apx, node.ax);
+        const y0 = Math.min(node.apy, node.ay + node.droop) - pad;
+        return {
+            x0: x0,
+            y0: y0,
+            w: Math.max(1, Math.max(node.ax, node.apx) - x0 + 2),
+            h: Math.abs(node.ay + node.droop - node.apy) + 2 * pad,
+            part: AppTrie.branchPartial(node.style, node.apx - x0, node.apy - y0, node.ax - x0, node.ay + node.droop - y0, node.grow)
+        };
+    }
+
     Behavior on ax {
         NumberAnimation {
             duration: 280
@@ -75,17 +114,6 @@ Item {
         }
     }
 
-    // 0 → 1 as the branch grows out of its parent, then what's at its end
-    // opens.
-    property real grow: 0
-
-    property real bloom: 0
-    // Withering: 1 → 0 and a droop.
-
-    property real life: gone ? 0 : 1
-
-    readonly property real droop: (1 - life) * 16
-
     Behavior on life {
         NumberAnimation {
             duration: 260
@@ -93,27 +121,35 @@ Item {
         }
     }
 
-    Component.onCompleted: growIn.start()
+    Component.onCompleted: {
+        if (PowerSaving.animations) {
+            growIn.start();
+        } else {
+            grow = 1;
+            bloom = 1;
+        }
+    }
 
     SequentialAnimation {
         id: growIn
 
         PauseAnimation {
-            duration: Math.min(4, node.depth - 1) * 55
+            duration: node.rootDelay
         }
         NumberAnimation {
             target: node
             property: "grow"
             to: 1
-            duration: 240
-            easing.type: Easing.OutCubic
+            duration: node.rootDuration
+            easing.type: Easing.InOutCubic
         }
         NumberAnimation {
             target: node
             property: "bloom"
             to: 1
-            duration: 160
-            easing.type: Easing.OutCubic
+            duration: 190
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.35
         }
     }
 
@@ -136,19 +172,14 @@ Item {
     Item {
         id: edgeBox
 
-        readonly property real pad: 8
-        readonly property real x0: Math.min(node.apx, node.ax)
-        readonly property real y0: Math.min(node.apy, node.ay + node.droop) - pad
-
-        x: x0
-        y: y0
-        width: Math.max(0, node.ax - x0 + 2) * node.grow
-        height: Math.abs(node.ay + node.droop - node.apy) + 2 * pad
-        clip: true
+        x: node.branchGeom.x0
+        y: node.branchGeom.y0
+        width: node.branchGeom.w
+        height: node.branchGeom.h
+        visible: node.grow > 0.005
 
         Shape {
-            width: Math.max(1, node.ax - edgeBox.x0 + 2)
-            height: parent.height
+            anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
@@ -161,9 +192,22 @@ Item {
                 dashPattern: [3, 3]
 
                 PathSvg {
-                    path: AppTrie.branch(node.style, node.apx - edgeBox.x0, node.apy - edgeBox.y0, node.ax - edgeBox.x0, node.ay + node.droop - edgeBox.y0)
+                    path: node.branchGeom.part.path
                 }
             }
+        }
+
+        // Subtle glowing tip riding the frontier of the growing root.
+        Rectangle {
+            visible: node.grow > 0.01 && node.grow < 0.995
+            x: node.branchGeom.part.tipX - width / 2
+            y: node.branchGeom.part.tipY - height / 2
+            width: Math.max(5, node.stroke * 2.2)
+            height: width
+            radius: width / 2
+            color: node.lit ? node.scene.accent : node.ink
+            opacity: Math.min(1, node.grow * 4) * Math.min(1, (1 - node.grow) * 8) * 0.9
+            antialiasing: true
         }
     }
 
@@ -177,7 +221,7 @@ Item {
         x: node.ax - 8 - Math.min(implicitWidth, room)
         y: node.ay + node.droop - height - Math.max(2, node.stroke / 2 + 1)
         width: Math.min(implicitWidth, room)
-        opacity: node.grow
+        opacity: Math.max(0, Math.min(1, (node.grow - 0.55) / 0.45))
         text: node.label.replace(/ /g, " · ")
         elide: Text.ElideLeft
         font.family: node.style === "circuit" ? node.scene.monoFont : node.scene.displayFont
@@ -193,8 +237,8 @@ Item {
         visible: !node.isApp
         x: node.ax
         y: node.ay + node.droop
-        opacity: node.grow
-        scale: knotMouse.containsMouse ? 1.4 : 1
+        opacity: Math.max(0, Math.min(1, (node.grow - 0.85) / 0.15))
+        scale: (knotMouse.containsMouse ? 1.4 : 1) * (0.35 + 0.65 * Math.min(1, Math.max(0, (node.grow - 0.85) / 0.15)))
 
         Behavior on scale {
             NumberAnimation {
@@ -252,7 +296,9 @@ Item {
         x: node.ax + 14
         y: node.ay + node.droop - height / 2
         spacing: 6
-        opacity: node.bloom
+        opacity: Math.max(0, Math.min(1, node.bloom))
+        scale: 0.78 + 0.22 * node.bloom
+        transformOrigin: Item.Left
 
         ReadableText {
             anchors.verticalCenter: parent.verticalCenter
@@ -332,7 +378,9 @@ Item {
         y: node.ay + node.droop - iconSize / 2
         width: 560
         height: column.height
-        opacity: node.bloom
+        opacity: Math.max(0, Math.min(1, node.bloom))
+        scale: 0.78 + 0.22 * node.bloom
+        transformOrigin: Item.Left
 
         property real iconSize: node.sel ? 48 : 30
 
