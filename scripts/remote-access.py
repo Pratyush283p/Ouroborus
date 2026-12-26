@@ -248,6 +248,7 @@ def status() -> dict:
             "proto": st.get("mobileProto", "webdav"),
             "port": int(st.get("mobilePort") or 8080),
             "user": st.get("mobileUser", ""),
+            "thunarVisible": is_gtk_bookmarked(),
         },
     }
 
@@ -485,6 +486,17 @@ def is_mobile_mounted() -> bool:
     return rc == 0 or os.path.ismount(MOBILE_MOUNT_DIR)
 
 
+def is_gtk_bookmarked() -> bool:
+    uri = f"file://{MOBILE_MOUNT_DIR}"
+    try:
+        if not os.path.exists(GTK_BOOKMARKS):
+            return False
+        with open(GTK_BOOKMARKS, encoding="utf-8", errors="replace") as f:
+            return any(ln.startswith(uri + " ") or ln.strip() == uri for ln in f)
+    except OSError:
+        return False
+
+
 def update_gtk_bookmark(add: bool) -> None:
     uri = f"file://{MOBILE_MOUNT_DIR}"
     entry = f"{uri} MobileDrive (Phone/USB)\n"
@@ -500,6 +512,29 @@ def update_gtk_bookmark(add: bool) -> None:
             f.writelines(lines)
     except OSError:
         pass
+
+
+def set_thunar_visible(enabled_str: str) -> dict:
+    enable = enabled_str.lower() in ("on", "true", "1", "yes")
+    if not enable:
+        update_gtk_bookmark(False)
+        return {"ok": True, "thunarVisible": False}
+
+    if not is_mobile_mounted():
+        raise RuntimeError("Mount ~/MobileDrive while your phone server is running first before adding to Thunar.")
+
+    st = load_state()
+    host = (st.get("mobileHost") or "").strip()
+    port = int(st.get("mobilePort") or 8080)
+    if host:
+        try:
+            with socket.create_connection((host, port), timeout=1.0):
+                pass
+        except OSError as exc:
+            raise RuntimeError(f"Phone server {host}:{port} is not reachable right now ({exc}). Start it on your phone first.") from exc
+
+    update_gtk_bookmark(True)
+    return {"ok": True, "thunarVisible": True}
 
 
 def probe_mobile_ports(host: str) -> dict:
@@ -535,8 +570,10 @@ def unmount_mobile() -> dict:
     if os.path.ismount(MOBILE_MOUNT_DIR) or is_mobile_mounted():
         rc, _, _ = run_cmd(["fusermount3", "-u", MOBILE_MOUNT_DIR], timeout=4.0)
         if rc != 0:
-            run_cmd(["umount", "-l", MOBILE_MOUNT_DIR], timeout=4.0)
+            run_cmd(["fusermount3", "-uz", MOBILE_MOUNT_DIR], timeout=4.0)
     run_cmd(["systemctl", "--user", "stop", f"{MOBILE_UNIT}.service"], timeout=4.0)
+    run_cmd(["systemctl", "--user", "reset-failed", f"{MOBILE_UNIT}.service"], timeout=2.0)
+    update_gtk_bookmark(False)
     return {"ok": True, "mounted": False}
 
 
@@ -619,15 +656,19 @@ def mount_mobile(payload_json: str) -> dict:
         "--vfs-cache-mode", "minimal",
         "--vfs-cache-max-size", "256M",
         "--vfs-cache-max-age", "2m",
-        "--dir-cache-time", "3s",
+        "--dir-cache-time", "5s",
+        "--attr-timeout", "5s",
         "--poll-interval", "5s",
+        "--contimeout", "2s",
+        "--timeout", "5s",
+        "--retries", "1",
+        "--low-level-retries", "1",
     ], timeout=6.0)
     if rc_m != 0:
         raise RuntimeError(err_m.strip() or out_m.strip() or "Failed to start rclone mount service.")
 
     for _ in range(25):
         if is_mobile_mounted():
-            update_gtk_bookmark(True)
             return {"ok": True, "mounted": True, "mountDir": MOBILE_MOUNT_DIR}
         time.sleep(0.15)
     raise RuntimeError("Mount timed out waiting for ~/MobileDrive.")
@@ -663,6 +704,7 @@ def main() -> int:
     parser.add_argument("--probe-mobile", metavar="HOST")
     parser.add_argument("--mount-mobile", metavar="JSON")
     parser.add_argument("--unmount-mobile", action="store_true")
+    parser.add_argument("--set-thunar", metavar="ON_OFF")
     parser.add_argument("--receive-taildrop", action="store_true")
     args = parser.parse_args()
 
@@ -701,6 +743,8 @@ def main() -> int:
             print(json.dumps(mount_mobile(args.mount_mobile)))
         elif args.unmount_mobile:
             print(json.dumps(unmount_mobile()))
+        elif args.set_thunar is not None:
+            print(json.dumps(set_thunar_visible(args.set_thunar)))
         elif args.receive_taildrop:
             print(json.dumps(receive_taildrop()))
         else:

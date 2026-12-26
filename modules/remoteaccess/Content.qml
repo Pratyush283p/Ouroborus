@@ -43,6 +43,7 @@ StyledRect {
     readonly property bool headlessActive: Boolean(boot.headlessActive)
     readonly property bool mobileMounted: Boolean(mobile.mounted)
     readonly property string mobileMountDir: mobile.mountDir ?? ""
+    readonly property bool thunarVisible: Boolean(mobile.thunarVisible)
 
     signal closeRequested()
 
@@ -858,11 +859,27 @@ StyledRect {
                         }
 
                         ActionBtn {
+                            text: root.thunarVisible ? Tr.tr("Hide in Thunar") : Tr.tr("Show in Thunar")
+                            icon: root.thunarVisible ? "visibility_off" : "visibility"
+                            primary: root.mobileMounted && !root.thunarVisible
+                            enabled: !root.busy && (root.mobileMounted || root.thunarVisible)
+                            onClicked: root.runAction(["--set-thunar", root.thunarVisible ? "off" : "on"], false, Tr.tr("Updating Thunar sidebar…"))
+                        }
+
+                        ActionBtn {
                             text: Tr.tr("Receive Taildrop")
                             icon: "download"
                             enabled: !root.busy
                             onClicked: root.runAction(["--receive-taildrop"], false, Tr.tr("Receiving Taildrop files to ~/Downloads/Taildrop…"))
                         }
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: Tr.tr("MobileDrive stays hidden from Thunar until you click Show in Thunar (while the phone server is active), so Super+E never hangs or crashes when offline.")
+                        font: Tokens.font.body.small
+                        color: Colours.palette.m3onSurfaceVariant
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
