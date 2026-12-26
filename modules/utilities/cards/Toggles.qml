@@ -92,9 +92,17 @@ StyledRect {
                 DelegateChoice {
                     roleValue: "wifi"
                     delegate: Toggle {
-                        icon: "wifi"
-                        checked: Nmcli.wifiEnabled
-                        onClicked: Nmcli.toggleWifi()
+                        icon: Nmcli.activeEthernet ? "cable" : (Nmcli.wifiEnabled ? "wifi" : "wifi_off")
+                        checked: !!Nmcli.activeEthernet || Nmcli.wifiEnabled
+                        optimistic: !Nmcli.activeEthernet
+                        onClicked: {
+                            if (Nmcli.activeEthernet) {
+                                root.screenState.utilities = false;
+                                root.popouts.detach("network");
+                            } else {
+                                Nmcli.toggleWifi();
+                            }
+                        }
                     }
                 }
                 DelegateChoice {

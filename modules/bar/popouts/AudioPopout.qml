@@ -19,7 +19,26 @@ Item {
     implicitHeight: layout.implicitHeight + Tokens.padding.medium * 2
 
     Component.onCompleted: {
+        Audio.refreshNodes();
         Audio.refreshPorts();
+    }
+
+    Connections {
+        function onHasCurrentChanged(): void {
+            if (root.popouts.hasCurrent && root.popouts.currentName === "audio") {
+                Audio.refreshNodes();
+                Audio.refreshPorts();
+            }
+        }
+
+        function onCurrentNameChanged(): void {
+            if (root.popouts.hasCurrent && root.popouts.currentName === "audio") {
+                Audio.refreshNodes();
+                Audio.refreshPorts();
+            }
+        }
+
+        target: root.popouts
     }
 
     ButtonGroup {
@@ -108,7 +127,7 @@ Item {
                 ButtonGroup.group: sources
                 checked: Audio.source?.id === modelData.id
                 onClicked: Audio.setAudioSource(modelData)
-                text: modelData.description
+                text: modelData.description || modelData.name || Tr.tr("Input device")
             }
         }
 

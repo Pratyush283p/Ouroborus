@@ -32,6 +32,7 @@ Singleton {
     // Port and multi-device mapping (Headphones vs Speakers / Line Out)
     property var portMap: ({})
     property var outputDevicesList: []
+    property int hotplugRetriesLeft: 0
 
     readonly property PwNode sink: Pipewire.defaultAudioSink
     // The output device actually in use. While the equalizer is on the default sink is its filter chain, which is
@@ -403,6 +404,7 @@ Singleton {
     }
 
     onSinkChanged: {
+        root.refreshNodes();
         root.refreshPorts();
         if (!sink?.ready)
             return;
@@ -422,6 +424,7 @@ Singleton {
     }
 
     onSourceChanged: {
+        root.refreshNodes();
         if (!source?.ready)
             return;
 
@@ -453,6 +456,12 @@ Singleton {
     Connections {
         function onValuesChanged(): void {
             root.refreshNodes();
+            root.refreshPorts();
+            // PipeWire often exposes new USB/Bluetooth nodes before node.audio,
+            // isSink, and description finish binding; re-check briefly so hotplug
+            // devices appear in the taskbar audio popout right away.
+            root.hotplugRetriesLeft = 4;
+            hotplugRetryTimer.restart();
         }
 
         target: Pipewire.nodes
@@ -495,6 +504,19 @@ Singleton {
     }
 
     Timer {
+        id: hotplugRetryTimer
+
+        interval: 350
+        repeat: true
+        onTriggered: {
+            root.refreshNodes();
+            root.refreshPorts();
+            if (--root.hotplugRetriesLeft <= 0)
+                stop();
+        }
+    }
+
+    Timer {
         id: periodicPortTimer
 
         interval: 20000
@@ -506,7 +528,7 @@ Singleton {
     // Always track the current defaults so volume/mute bind even if the lists
     // momentarily lag behind the default node.
     PwObjectTracker {
-        objects: [root.sink, root.source, ...root.sinks, ...root.sources, ...root.streams].filter(n => n)
+        objects: [root.sink, root.source, ...Pipewire.nodes.values].filter(n => n)
     }
 
     CavaProvider {
@@ -537,6 +559,7 @@ Singleton {
                         };
                     }
                     root.portMap = map;
+                    root.refreshNodes();
                     root.rebuildOutputDevices();
                 } catch (e) {}
             }
