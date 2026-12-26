@@ -238,6 +238,7 @@ def status() -> dict:
             "bootLockEnabled": bootlock_enabled,
             "headlessFallbackEnabled": bool(st.get("headlessFallback", True)),
             "headlessActive": headless_active,
+            "sleepDisabled": is_sleep_masked(),
             "monitors": monitors,
         },
         "mobile": {
@@ -405,6 +406,31 @@ def set_autologin(enabled_str: str, target_user: str = "") -> dict:
     return {"ok": True, "autoLoginEnabled": enable}
 
 
+SLEEP_TARGETS = [
+    "sleep.target",
+    "suspend.target",
+    "hibernate.target",
+    "hybrid-sleep.target",
+    "suspend-then-hibernate.target",
+]
+
+
+def is_sleep_masked() -> bool:
+    rc, out, _ = run_cmd(["systemctl", "is-enabled", "sleep.target"], timeout=2.0)
+    return out.strip() == "masked"
+
+
+def set_sleep_disabled(enabled_str: str) -> dict:
+    if os.geteuid() != 0:
+        raise RuntimeError("Root privileges required to mask or unmask systemd sleep targets.")
+    enable = enabled_str.lower() in ("on", "true", "1", "yes")
+    action = "mask" if enable else "unmask"
+    rc, out, err = run_cmd(["systemctl", action, *SLEEP_TARGETS], timeout=6.0)
+    if rc != 0:
+        raise RuntimeError(err.strip() or out.strip() or f"Failed to {action} sleep targets.")
+    return {"ok": True, "sleepDisabled": enable}
+
+
 def set_bootlock(enabled_str: str) -> dict:
     enable = enabled_str.lower() in ("on", "true", "1", "yes")
     st = load_state()
@@ -432,11 +458,18 @@ def on_session_start() -> dict:
         if not active_mons:
             create_headless("1920x1080@100")
 
-    if os.path.exists(BOOT_LOCK_FLAG) or st.get("bootLock"):
+    need_lock = os.path.exists(BOOT_LOCK_FLAG) or bool(st.get("bootLock"))
+    need_inhibit = is_sleep_masked()
+    if need_lock or need_inhibit:
         for _ in range(30):
             rc, out, _ = run_cmd(["qs", "ipc", "-c", "caelestia", "show"], timeout=2.0)
             if rc == 0 and "target lock" in out:
-                run_cmd(["qs", "ipc", "-c", "caelestia", "call", "lock", "lock"], timeout=2.0)
+                if need_lock:
+                    run_cmd(["qs", "ipc", "-c", "caelestia", "call", "lock", "lock"], timeout=2.0)
+                if need_inhibit:
+                    rc_m, m_out, _ = run_cmd(["qs", "ipc", "-c", "caelestia", "call", "idleInhibitor", "getMode"], timeout=2.0)
+                    if rc_m == 0 and m_out.strip() == "0":
+                        run_cmd(["qs", "ipc", "-c", "caelestia", "call", "idleInhibitor", "setMode", "1"], timeout=2.0)
                 break
             time.sleep(0.5)
     return {"ok": True}
@@ -697,6 +730,7 @@ def main() -> int:
     parser.add_argument("--set-autologin", metavar="ON_OFF")
     parser.add_argument("--user", default="")
     parser.add_argument("--set-bootlock", metavar="ON_OFF")
+    parser.add_argument("--set-sleep-disabled", metavar="ON_OFF")
     parser.add_argument("--set-headless-fallback", metavar="ON_OFF")
     parser.add_argument("--on-session-start", action="store_true")
     parser.add_argument("--stream-prep", nargs="?", const="desktop")
@@ -729,6 +763,8 @@ def main() -> int:
             print(json.dumps(set_autologin(args.set_autologin, args.user)))
         elif args.set_bootlock is not None:
             print(json.dumps(set_bootlock(args.set_bootlock)))
+        elif args.set_sleep_disabled is not None:
+            print(json.dumps(set_sleep_disabled(args.set_sleep_disabled)))
         elif args.set_headless_fallback is not None:
             print(json.dumps(set_headless_fallback(args.set_headless_fallback)))
         elif args.on_session_start:

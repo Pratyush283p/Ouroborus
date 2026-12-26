@@ -41,6 +41,7 @@ StyledRect {
     readonly property bool bootLockOn: Boolean(boot.bootLockEnabled)
     readonly property bool headlessFallbackOn: Boolean(boot.headlessFallbackEnabled)
     readonly property bool headlessActive: Boolean(boot.headlessActive)
+    readonly property bool sleepDisabled: Boolean(boot.sleepDisabled)
     readonly property bool mobileMounted: Boolean(mobile.mounted)
     readonly property string mobileMountDir: mobile.mountDir ?? ""
     readonly property bool thunarVisible: Boolean(mobile.thunarVisible)
@@ -657,6 +658,14 @@ StyledRect {
                         checked: root.bootLockOn
                         enabled: !root.busy
                         onToggled: nextVal => root.runAction(["--set-bootlock", nextVal ? "on" : "off"], false, "")
+                    }
+
+                    ToggleRow {
+                        title: Tr.tr("Disable System Sleep / Suspend / Hibernate")
+                        desc: Tr.tr("Masks sleep targets so the PC never drops Tailscale or Moonlight while waiting (Shutdown and Reboot still work normally).")
+                        checked: root.sleepDisabled
+                        enabled: !root.busy
+                        onToggled: nextVal => root.runAction(["--set-sleep-disabled", nextVal ? "on" : "off"], true, Tr.tr("Updating sleep policy…"))
                     }
 
                     RowLayout {
